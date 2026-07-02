@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "Lifty monorepo foundation.",
-  "packageManager": "pnpm@11.7.0",
+  "packageManager": "pnpm@10.34.4",
   "scripts": {
     "dev": "pnpm -r --parallel dev",
     "dev:backend": "pnpm --filter @lifty/backend dev",
