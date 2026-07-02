@@ -1,0 +1,9 @@
+{
+  "name": "Lifty Alumno",
+  "short_name": "Lifty",
+  "start_url": "/student",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#111827",
+  "icons": []
+}

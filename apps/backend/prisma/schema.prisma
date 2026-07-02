@@ -1,0 +1,1141 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum OrganizationStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+  ARCHIVED
+}
+
+enum UserStatus {
+  ACTIVE
+  INVITED
+  EMAIL_PENDING
+  DISABLED
+  ARCHIVED
+}
+
+enum SystemRole {
+  USER
+  SUPER_ADMIN
+}
+
+enum MembershipRole {
+  OWNER
+  ADMIN
+  TRAINER
+  RECEPTIONIST
+  STUDENT
+}
+
+enum MembershipStatus {
+  ACTIVE
+  INVITED
+  SUSPENDED
+  ARCHIVED
+}
+
+enum StudentStatus {
+  ACTIVE
+  SUSPENDED
+  DROPPED
+  ARCHIVED
+}
+
+enum TrainerStatus {
+  ACTIVE
+  INACTIVE
+  ARCHIVED
+}
+
+enum PlanStatus {
+  ACTIVE
+  INACTIVE
+  ARCHIVED
+}
+
+enum StudentMembershipStatus {
+  ACTIVE
+  EXPIRED
+  SUSPENDED
+  CANCELLED
+}
+
+enum AttendanceMethod {
+  MANUAL
+  QR
+  RECEPTION
+}
+
+enum NotificationStatus {
+  UNREAD
+  READ
+  ARCHIVED
+}
+
+enum OperationalEventType {
+  STUDENT_CREATED
+  MEMBERSHIP_EXPIRATION
+  APPOINTMENT
+  INTERNAL_EVENT
+  REMINDER
+}
+
+enum ExerciseScope {
+  GLOBAL
+  ORGANIZATION
+}
+
+enum ExerciseStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum DifficultyLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+enum RoutineStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+enum RoutineAssignmentStatus {
+  ACTIVE
+  COMPLETED
+  CANCELLED
+  ARCHIVED
+}
+
+enum WorkoutStatus {
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum FitnessGoalType {
+  MUSCLE_GAIN
+  WEIGHT_LOSS
+  SPORTS_PREPARATION
+  REHABILITATION
+  PERFORMANCE
+  CUSTOM
+}
+
+enum BookingStatus {
+  RESERVED
+  WAITLISTED
+  CONFIRMED
+  CANCELLED
+}
+
+enum ScheduleEventType {
+  GROUP_CLASS
+  PERSONAL_TRAINING
+  PHYSICAL_ASSESSMENT
+  BLOCKED_TIME
+}
+
+enum FileVisibility {
+  STUDENT
+  INTERNAL
+  MEDICAL
+}
+
+enum NotificationChannel {
+  INTERNAL
+  EMAIL
+  WHATSAPP
+  WEB_PUSH
+  PWA_PUSH
+}
+
+enum AutomationStatus {
+  ACTIVE
+  PAUSED
+  ARCHIVED
+}
+
+enum AiRequestStatus {
+  DRAFT
+  REVIEWED
+  APPLIED
+  DISCARDED
+}
+
+model Organization {
+  id            String             @id @default(cuid())
+  name          String
+  slug          String             @unique
+  status        OrganizationStatus @default(ACTIVE)
+  timezone      String             @default("America/Buenos_Aires")
+  currency      String             @default("ARS")
+  language      String             @default("es")
+  logoUrl       String?
+  fiscalName    String?
+  fiscalId      String?
+  fiscalAddress String?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  deletedAt     DateTime?
+
+  branches    Branch[]
+  gyms        Gym[]
+  memberships Membership[]
+  roles       Role[]
+  auditLogs   AuditLog[]
+  students    Student[]
+  trainers    Trainer[]
+  plans       CommercialPlan[]
+  studentMemberships StudentMembership[]
+  attendances AttendanceRecord[]
+  notifications InternalNotification[]
+  operationalEvents OperationalEvent[]
+  businessSettings BusinessSettings?
+  exercises Exercise[]
+  routines Routine[]
+  routineAssignments RoutineAssignment[]
+  workoutSessions WorkoutSession[]
+  fitnessGoals FitnessGoal[]
+  trainingComments TrainingComment[]
+  scheduleEvents ScheduleEvent[]
+  bookings Booking[]
+  physicalAssessments PhysicalAssessment[]
+  nutritionPlans NutritionPlan[]
+  managedFiles ManagedFile[]
+  notificationPreferences NotificationPreference[]
+  advancedReports AdvancedReportSnapshot[]
+  aiRequests AiRequest[]
+  automations AutomationRule[]
+  publicApiKeys PublicApiKey[]
+  webhooks WebhookEndpoint[]
+  saasSubscription SaasSubscription?
+  onboardingProgress OnboardingProgress?
+  technicalEvents TechnicalEvent[]
+
+  @@index([status])
+}
+
+model Branch {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  address        String?
+  timezone       String?
+  openingHours   String?
+  contactPhone   String?
+  status         OrganizationStatus @default(ACTIVE)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  deletedAt      DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  gyms         Gym[]
+  trainers     Trainer[]
+  attendances  AttendanceRecord[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+}
+
+model Gym {
+  id             String   @id @default(cuid())
+  organizationId String
+  branchId       String?
+  name           String
+  address        String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  deletedAt      DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch       Branch?      @relation(fields: [branchId], references: [id])
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+  @@index([branchId])
+}
+
+model User {
+  id           String     @id @default(cuid())
+  firstName    String
+  lastName     String
+  email        String     @unique
+  passwordHash String
+  phone        String?
+  photoUrl     String?
+  status       UserStatus @default(EMAIL_PENDING)
+  systemRole   SystemRole @default(USER)
+  lastAccessAt DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  deletedAt    DateTime?
+
+  memberships        Membership[]
+  sessions           AuthSession[]
+  passwordResets     PasswordResetToken[]
+  emailVerifications EmailVerificationToken[]
+  auditLogs          AuditLog[]
+  trainerProfiles    Trainer[]
+  studentProfiles    Student[]
+}
+
+model Membership {
+  id             String           @id @default(cuid())
+  organizationId String
+  userId         String
+  role           MembershipRole
+  roleId         String?
+  status         MembershipStatus @default(ACTIVE)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  user         User         @relation(fields: [userId], references: [id])
+  customRole   Role?        @relation(fields: [roleId], references: [id])
+
+  @@unique([organizationId, userId])
+  @@index([organizationId])
+  @@index([userId])
+  @@index([role])
+  @@index([roleId])
+}
+
+model Role {
+  id             String    @id @default(cuid())
+  organizationId String?
+  name           String
+  description    String?
+  systemRole     MembershipRole?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+
+  organization Organization?     @relation(fields: [organizationId], references: [id])
+  memberships  Membership[]
+  permissions  RolePermission[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+}
+
+model Permission {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  description String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  roles RolePermission[]
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  createdAt    DateTime @default(now())
+
+  role       Role       @relation(fields: [roleId], references: [id])
+  permission Permission @relation(fields: [permissionId], references: [id])
+
+  @@id([roleId, permissionId])
+}
+
+model AuditLog {
+  id             String   @id @default(cuid())
+  organizationId String?
+  actorUserId    String?
+  action         String
+  entityType     String
+  entityId       String
+  createdAt      DateTime @default(now())
+
+  organization Organization? @relation(fields: [organizationId], references: [id])
+  actorUser    User?         @relation(fields: [actorUserId], references: [id])
+
+  @@index([organizationId])
+  @@index([actorUserId])
+  @@index([entityType, entityId])
+}
+
+model Student {
+  id             String        @id @default(cuid())
+  organizationId String
+  userId         String?
+  firstName      String
+  lastName       String
+  email          String?
+  phone          String?
+  photoUrl       String?
+  status         StudentStatus @default(ACTIVE)
+  notes          String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  deletedAt      DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  user         User?        @relation(fields: [userId], references: [id])
+  memberships StudentMembership[]
+  attendances  AttendanceRecord[]
+  routineAssignments RoutineAssignment[]
+  workoutSessions WorkoutSession[]
+  bodyMetrics BodyMetric[]
+  progressPhotos ProgressPhoto[]
+  fitnessGoals FitnessGoal[]
+  trainingComments TrainingComment[]
+  bookings Booking[]
+  physicalAssessments PhysicalAssessment[]
+  nutritionAssignments NutritionAssignment[]
+  managedFiles ManagedFile[]
+
+  @@unique([organizationId, email])
+  @@index([organizationId])
+  @@index([status])
+}
+
+model Trainer {
+  id             String        @id @default(cuid())
+  organizationId String
+  branchId       String?
+  userId         String?
+  firstName      String
+  lastName       String
+  email          String?
+  phone          String?
+  photoUrl       String?
+  specialties    String?
+  bio            String?
+  status         TrainerStatus @default(ACTIVE)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  deletedAt      DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch       Branch?      @relation(fields: [branchId], references: [id])
+  user         User?        @relation(fields: [userId], references: [id])
+  routines    Routine[]
+  fitnessGoals FitnessGoal[]
+  trainingComments TrainingComment[]
+  scheduleEvents ScheduleEvent[]
+  nutritionPlans NutritionPlan[]
+
+  @@unique([organizationId, email])
+  @@index([organizationId])
+  @@index([branchId])
+  @@index([status])
+}
+
+model CommercialPlan {
+  id             String     @id @default(cuid())
+  organizationId String
+  name           String
+  description    String?
+  priceCents     Int
+  currency       String
+  durationDays   Int
+  frequency      String
+  restrictions   String?
+  autoRenew      Boolean    @default(false)
+  status         PlanStatus @default(ACTIVE)
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  deletedAt      DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  memberships  StudentMembership[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+  @@index([status])
+}
+
+model StudentMembership {
+  id             String                  @id @default(cuid())
+  organizationId String
+  studentId      String
+  planId         String
+  startsAt       DateTime
+  expiresAt      DateTime
+  renewedFromId  String?
+  status         StudentMembershipStatus @default(ACTIVE)
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+
+  organization Organization      @relation(fields: [organizationId], references: [id])
+  student      Student           @relation(fields: [studentId], references: [id])
+  plan         CommercialPlan    @relation(fields: [planId], references: [id])
+  renewedFrom  StudentMembership? @relation("MembershipRenewals", fields: [renewedFromId], references: [id])
+  renewals     StudentMembership[] @relation("MembershipRenewals")
+
+  @@index([organizationId])
+  @@index([studentId])
+  @@index([planId])
+  @@index([status])
+  @@index([expiresAt])
+}
+
+model AttendanceRecord {
+  id             String           @id @default(cuid())
+  organizationId String
+  branchId       String?
+  studentId      String
+  method         AttendanceMethod @default(MANUAL)
+  occurredAt     DateTime         @default(now())
+  notes          String?
+  createdAt      DateTime         @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch       Branch?      @relation(fields: [branchId], references: [id])
+  student      Student      @relation(fields: [studentId], references: [id])
+
+  @@index([organizationId])
+  @@index([studentId])
+  @@index([branchId])
+  @@index([occurredAt])
+}
+
+model OperationalEvent {
+  id             String               @id @default(cuid())
+  organizationId String
+  type           OperationalEventType
+  title          String
+  description    String?
+  startsAt       DateTime
+  endsAt         DateTime?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId])
+  @@index([startsAt])
+  @@index([type])
+}
+
+model InternalNotification {
+  id             String             @id @default(cuid())
+  organizationId String
+  title          String
+  message        String
+  status         NotificationStatus @default(UNREAD)
+  entityType     String?
+  entityId       String?
+  createdAt      DateTime           @default(now())
+  readAt         DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId])
+  @@index([status])
+}
+
+model BusinessSettings {
+  id                         String   @id @default(cuid())
+  organizationId             String   @unique
+  openingHours               String?
+  membershipPolicies         String?
+  attendanceSettings         String?
+  fiscalData                 String?
+  currency                   String
+  language                   String
+  generalPreferences         String?
+  createdAt                  DateTime @default(now())
+  updatedAt                  DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+}
+
+model Exercise {
+  id               String          @id @default(cuid())
+  organizationId   String?
+  scope            ExerciseScope   @default(GLOBAL)
+  name             String
+  muscleGroup      String
+  category         String
+  tags             String?
+  description      String?
+  tips             String?
+  commonMistakes   String?
+  equipment        String?
+  difficulty       DifficultyLevel @default(BEGINNER)
+  imageUrl         String?
+  videoUrl         String?
+  status           ExerciseStatus  @default(ACTIVE)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  archivedAt       DateTime?
+
+  organization Organization? @relation(fields: [organizationId], references: [id])
+  routineItems RoutineExercise[]
+  workoutSets  WorkoutSet[]
+
+  @@index([organizationId])
+  @@index([scope])
+  @@index([muscleGroup])
+  @@index([category])
+}
+
+model Routine {
+  id             String        @id @default(cuid())
+  organizationId String
+  trainerId      String?
+  name           String
+  description    String?
+  status         RoutineStatus @default(DRAFT)
+  currentVersion Int           @default(1)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  archivedAt     DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  trainer      Trainer?     @relation(fields: [trainerId], references: [id])
+  versions     RoutineVersion[]
+  assignments  RoutineAssignment[]
+
+  @@index([organizationId])
+  @@index([trainerId])
+}
+
+model RoutineVersion {
+  id          String   @id @default(cuid())
+  routineId   String
+  version     Int
+  notes       String?
+  createdAt   DateTime @default(now())
+
+  routine     Routine @relation(fields: [routineId], references: [id])
+  exercises   RoutineExercise[]
+  assignments RoutineAssignment[]
+  workouts    WorkoutSession[]
+
+  @@unique([routineId, version])
+  @@index([routineId])
+}
+
+model RoutineExercise {
+  id               String   @id @default(cuid())
+  routineVersionId String
+  exerciseId       String
+  order            Int
+  blockType        String?
+  sets             Int?
+  reps             String?
+  timeSeconds      Int?
+  suggestedWeight  String?
+  restSeconds      Int?
+  tempo            String?
+  notes            String?
+
+  routineVersion RoutineVersion @relation(fields: [routineVersionId], references: [id])
+  exercise       Exercise       @relation(fields: [exerciseId], references: [id])
+
+  @@index([routineVersionId])
+  @@index([exerciseId])
+}
+
+model RoutineAssignment {
+  id               String                  @id @default(cuid())
+  organizationId   String
+  studentId        String
+  routineId        String
+  routineVersionId String
+  startsAt         DateTime
+  endsAt           DateTime?
+  status           RoutineAssignmentStatus @default(ACTIVE)
+  createdAt        DateTime                @default(now())
+
+  organization   Organization   @relation(fields: [organizationId], references: [id])
+  student        Student        @relation(fields: [studentId], references: [id])
+  routine        Routine        @relation(fields: [routineId], references: [id])
+  routineVersion RoutineVersion @relation(fields: [routineVersionId], references: [id])
+  workouts       WorkoutSession[]
+
+  @@index([organizationId])
+  @@index([studentId])
+  @@index([routineId])
+}
+
+model WorkoutSession {
+  id                  String        @id @default(cuid())
+  organizationId      String
+  studentId           String
+  routineAssignmentId String?
+  routineVersionId    String?
+  status              WorkoutStatus @default(IN_PROGRESS)
+  startedAt           DateTime      @default(now())
+  completedAt         DateTime?
+  notes               String?
+  createdAt           DateTime      @default(now())
+
+  organization      Organization       @relation(fields: [organizationId], references: [id])
+  student           Student            @relation(fields: [studentId], references: [id])
+  routineAssignment RoutineAssignment? @relation(fields: [routineAssignmentId], references: [id])
+  routineVersion    RoutineVersion?    @relation(fields: [routineVersionId], references: [id])
+  sets              WorkoutSet[]
+  comments          TrainingComment[]
+
+  @@index([organizationId])
+  @@index([studentId])
+  @@index([startedAt])
+}
+
+model WorkoutSet {
+  id               String  @id @default(cuid())
+  workoutSessionId String
+  exerciseId       String
+  setNumber        Int
+  reps             Int?
+  weight           Float?
+  timeSeconds      Int?
+  distanceMeters   Float?
+  rpe              Int?
+  notes            String?
+
+  workoutSession WorkoutSession @relation(fields: [workoutSessionId], references: [id])
+  exercise       Exercise       @relation(fields: [exerciseId], references: [id])
+
+  @@index([workoutSessionId])
+  @@index([exerciseId])
+}
+
+model BodyMetric {
+  id             String   @id @default(cuid())
+  organizationId String
+  studentId      String
+  bodyWeight     Float?
+  measurements   String?
+  recordedAt     DateTime @default(now())
+
+  student Student @relation(fields: [studentId], references: [id])
+
+  @@index([organizationId])
+  @@index([studentId])
+}
+
+model ProgressPhoto {
+  id             String   @id @default(cuid())
+  organizationId String
+  studentId      String
+  photoUrl       String
+  notes          String?
+  takenAt        DateTime @default(now())
+
+  student Student @relation(fields: [studentId], references: [id])
+
+  @@index([organizationId])
+  @@index([studentId])
+}
+
+model FitnessGoal {
+  id             String          @id @default(cuid())
+  organizationId String
+  studentId      String
+  trainerId      String?
+  type           FitnessGoalType
+  title          String
+  target         String?
+  status         String          @default("ACTIVE")
+  createdAt      DateTime        @default(now())
+  reviewedAt     DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  student      Student      @relation(fields: [studentId], references: [id])
+  trainer      Trainer?     @relation(fields: [trainerId], references: [id])
+
+  @@index([organizationId])
+  @@index([studentId])
+  @@index([trainerId])
+}
+
+model TrainingComment {
+  id               String   @id @default(cuid())
+  organizationId   String
+  studentId        String
+  trainerId        String?
+  workoutSessionId String?
+  routineId        String?
+  authorType       String
+  message          String
+  createdAt        DateTime @default(now())
+
+  organization   Organization    @relation(fields: [organizationId], references: [id])
+  student        Student         @relation(fields: [studentId], references: [id])
+  trainer        Trainer?        @relation(fields: [trainerId], references: [id])
+  workoutSession WorkoutSession? @relation(fields: [workoutSessionId], references: [id])
+
+  @@index([organizationId])
+  @@index([studentId])
+  @@index([trainerId])
+  @@index([workoutSessionId])
+}
+
+model ScheduleEvent {
+  id             String            @id @default(cuid())
+  organizationId String
+  trainerId      String?
+  branchId       String?
+  type           ScheduleEventType
+  title          String
+  capacity       Int?
+  startsAt       DateTime
+  endsAt         DateTime
+  status         String            @default("SCHEDULED")
+  notes          String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  trainer      Trainer?     @relation(fields: [trainerId], references: [id])
+  bookings     Booking[]
+
+  @@index([organizationId])
+  @@index([trainerId])
+  @@index([startsAt])
+}
+
+model Booking {
+  id              String        @id @default(cuid())
+  organizationId  String
+  scheduleEventId String
+  studentId       String
+  status          BookingStatus @default(RESERVED)
+  createdAt       DateTime      @default(now())
+  cancelledAt     DateTime?
+
+  organization  Organization  @relation(fields: [organizationId], references: [id])
+  scheduleEvent ScheduleEvent @relation(fields: [scheduleEventId], references: [id])
+  student       Student       @relation(fields: [studentId], references: [id])
+
+  @@unique([scheduleEventId, studentId])
+  @@index([organizationId])
+  @@index([studentId])
+}
+
+model PhysicalAssessment {
+  id             String   @id @default(cuid())
+  organizationId String
+  studentId      String
+  weight         Float?
+  height         Float?
+  bmi            Float?
+  bodyFat        Float?
+  muscleMass     Float?
+  circumferences String?
+  skinfolds      String?
+  observations   String?
+  photoUrl       String?
+  assessedAt     DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  student      Student      @relation(fields: [studentId], references: [id])
+
+  @@index([organizationId])
+  @@index([studentId])
+}
+
+model NutritionPlan {
+  id             String   @id @default(cuid())
+  organizationId String
+  trainerId      String?
+  name           String
+  objective      String?
+  content        String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  trainer      Trainer?     @relation(fields: [trainerId], references: [id])
+  assignments  NutritionAssignment[]
+
+  @@index([organizationId])
+}
+
+model NutritionAssignment {
+  id              String   @id @default(cuid())
+  nutritionPlanId String
+  studentId       String
+  notes           String?
+  assignedAt      DateTime @default(now())
+
+  nutritionPlan NutritionPlan @relation(fields: [nutritionPlanId], references: [id])
+  student       Student       @relation(fields: [studentId], references: [id])
+
+  @@index([studentId])
+}
+
+model ManagedFile {
+  id             String         @id @default(cuid())
+  organizationId String
+  studentId      String?
+  name           String
+  fileType       String
+  url            String
+  visibility     FileVisibility @default(INTERNAL)
+  createdAt      DateTime       @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  student      Student?     @relation(fields: [studentId], references: [id])
+
+  @@index([organizationId])
+  @@index([studentId])
+}
+
+model NotificationPreference {
+  id             String              @id @default(cuid())
+  organizationId String
+  channel        NotificationChannel
+  enabled        Boolean             @default(true)
+  settings       String?
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@unique([organizationId, channel])
+}
+
+model AdvancedReportSnapshot {
+  id             String   @id @default(cuid())
+  organizationId String
+  type           String
+  payload        String
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId])
+  @@index([type])
+}
+
+model AiRequest {
+  id             String          @id @default(cuid())
+  organizationId String
+  studentId      String?
+  trainerId      String?
+  task           String
+  prompt         String
+  suggestion     String?
+  status         AiRequestStatus @default(DRAFT)
+  createdAt      DateTime        @default(now())
+  reviewedAt     DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId])
+  @@index([status])
+}
+
+model AutomationRule {
+  id             String           @id @default(cuid())
+  organizationId String
+  name           String
+  trigger        String
+  action         String
+  status         AutomationStatus @default(ACTIVE)
+  createdAt      DateTime         @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId])
+  @@index([status])
+}
+
+model PublicApiKey {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  tokenHash      String   @unique
+  permissions    String?
+  revokedAt      DateTime?
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId])
+}
+
+model WebhookEndpoint {
+  id             String   @id @default(cuid())
+  organizationId String
+  url            String
+  events         String
+  secretHash     String?
+  enabled        Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId])
+}
+
+model SaasSubscription {
+  id             String   @id @default(cuid())
+  organizationId String   @unique
+  planName       String
+  status         String
+  paymentStatus  String
+  supportNotes   String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  payments     SubscriptionPayment[]
+}
+
+model SubscriptionPayment {
+  id             String   @id @default(cuid())
+  subscriptionId String
+  amountCents    Int
+  currency       String
+  status         String
+  reference      String?
+  paidAt         DateTime?
+  createdAt      DateTime @default(now())
+
+  subscription SaasSubscription @relation(fields: [subscriptionId], references: [id])
+
+  @@index([subscriptionId])
+  @@index([status])
+}
+
+model OnboardingProgress {
+  id                         String   @id @default(cuid())
+  organizationId             String   @unique
+  status                     String   @default("IN_PROGRESS")
+  welcomeCompleted           Boolean  @default(false)
+  adminCreated               Boolean  @default(false)
+  gymConfigured              Boolean  @default(false)
+  trainersInvited            Boolean  @default(false)
+  employeesInvited           Boolean  @default(false)
+  recommendedSetupCompleted  Boolean  @default(false)
+  notes                      String?
+  createdAt                  DateTime @default(now())
+  updatedAt                  DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([status])
+}
+
+model HelpArticle {
+  id          String   @id @default(cuid())
+  role        String
+  category    String
+  title       String
+  content     String
+  videoUrl    String?
+  published   Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([role])
+  @@index([category])
+  @@index([published])
+}
+
+model ReleaseNote {
+  id        String   @id @default(cuid())
+  version   String
+  title     String
+  notes     String
+  published Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@unique([version])
+  @@index([published])
+}
+
+model ProductionValidationItem {
+  id        String   @id @default(cuid())
+  area      String
+  name      String
+  status    String   @default("PENDING")
+  severity  String   @default("MEDIUM")
+  notes     String?
+  checkedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([area, name])
+  @@index([status])
+  @@index([severity])
+}
+
+model CommercialContact {
+  id             String   @id @default(cuid())
+  gymName        String
+  contactName    String
+  email          String
+  phone          String?
+  message        String?
+  status         String   @default("NEW")
+  createdAt      DateTime @default(now())
+
+  @@index([email])
+  @@index([status])
+}
+
+model TechnicalEvent {
+  id             String   @id @default(cuid())
+  organizationId String?
+  level          String
+  source         String
+  message        String
+  metadata       String?
+  createdAt      DateTime @default(now())
+
+  organization Organization? @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId])
+  @@index([level])
+  @@index([createdAt])
+}
+
+model AuthSession {
+  id               String    @id @default(cuid())
+  userId           String
+  accessTokenHash  String    @unique
+  refreshTokenHash String    @unique
+  expiresAt        DateTime
+  refreshExpiresAt DateTime
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+}

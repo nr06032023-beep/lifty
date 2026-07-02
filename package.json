@@ -1,0 +1,46 @@
+{
+  "name": "lifty",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Lifty monorepo foundation.",
+  "packageManager": "pnpm@11.7.0",
+  "scripts": {
+    "dev": "pnpm -r --parallel dev",
+    "dev:backend": "pnpm --filter @lifty/backend dev",
+    "dev:web": "pnpm --filter @lifty/web dev",
+    "foundation:check": "tsx tools/foundation-check.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json && pnpm -r typecheck",
+    "test": "pnpm --filter @lifty/backend test",
+    "lint": "eslint .",
+    "format": "prettier . --write",
+    "format:check": "prettier . --check",
+    "verify": "pnpm foundation:check && pnpm typecheck && pnpm lint && pnpm test && pnpm format:check",
+    "db:generate": "pnpm --filter @lifty/backend db:generate",
+    "db:migrate": "pnpm --filter @lifty/backend db:migrate",
+    "db:seed": "pnpm --filter @lifty/backend db:seed",
+    "prepare": "husky"
+  },
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.30.1",
+    "@commitlint/cli": "^20.1.0",
+    "@commitlint/config-conventional": "^20.0.0",
+    "@types/node": "^24.0.10",
+    "eslint": "^9.30.1",
+    "eslint-config-prettier": "^10.1.5",
+    "globals": "^16.3.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^16.2.7",
+    "prettier": "^3.6.2",
+    "tsx": "^4.20.3",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.35.1"
+  },
+  "lint-staged": {
+    "*.{ts,tsx,js,jsx,mjs,cjs,json,yml,yaml,md,css}": "prettier --write",
+    "*.{ts,tsx,js,jsx,mjs,cjs}": "eslint --fix"
+  }
+}
