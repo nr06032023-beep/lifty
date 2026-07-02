@@ -11,7 +11,7 @@ if (target === "backend") {
   run("pnpm --filter @lifty/backend db:push");
   run("pnpm --filter @lifty/backend start");
 } else if (target === "web") {
-  run(`pnpm --filter @lifty/web preview -- --port ${port}`);
+  run(`pnpm --filter @lifty/web exec vite preview --host 0.0.0.0 --port ${port}`);
 } else {
   throw new Error("SERVICE_TARGET must be backend or web.");
 }
