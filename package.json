@@ -18,6 +18,8 @@
     "db:generate": "pnpm --filter @lifty/backend db:generate",
     "db:migrate": "pnpm --filter @lifty/backend db:migrate",
     "db:seed": "pnpm --filter @lifty/backend db:seed",
+    "railway:build": "node tools/railway-build.mjs",
+    "railway:start": "node tools/railway-start.mjs",
     "prepare": "husky"
   },
   "engines": {
