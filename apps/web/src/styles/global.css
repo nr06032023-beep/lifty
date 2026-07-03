@@ -1,5 +1,6 @@
 :root {
-  --color-bg: #0a0a0a;
+  --color-bg: #000000;
+  --color-surface-lowest: #0a0a0a;
   --color-surface: #1a1a1a;
   --color-surface-muted: #242424;
   --color-surface-raised: #2e2e2e;
@@ -33,6 +34,11 @@
     BlinkMacSystemFont,
     "Segoe UI",
     sans-serif;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: Geist, sans-serif;
+  letter-spacing: -0.02em;
 }
 
 * {
@@ -1258,6 +1264,69 @@ th {
 
 .student-portal-nav .material-symbols-outlined {
   font-size: 1.2rem;
+}
+
+/* ─── Premium UI Utilities (Stitch) ─────────────────────────────────────── */
+
+.glass-container {
+  background: rgba(26, 26, 26, 0.75);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.glass-panel {
+  background: rgba(28, 27, 27, 0.6);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.vignette {
+  background: radial-gradient(circle, transparent 20%, rgba(10, 10, 10, 0.9) 100%);
+}
+
+.neon-glow:focus, .neon-glow:focus-within {
+  box-shadow: 0 0 15px rgba(216, 239, 0, 0.3);
+}
+
+.btn-premium {
+  background-color: var(--color-brand);
+  color: #0a0a0a;
+  border-radius: 9999px;
+  font-weight: 600;
+  padding: 12px 24px;
+  transition: all 0.3s ease;
+  box-shadow: 0 4px 14px 0 rgba(230, 255, 0, 0.15);
+  border: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.btn-premium:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px 0 rgba(230, 255, 0, 0.25);
+}
+
+.btn-premium-secondary {
+  background-color: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  color: var(--color-text);
+  border-radius: 9999px;
+  font-weight: 600;
+  padding: 12px 24px;
+  transition: all 0.3s ease;
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.btn-premium-secondary:hover {
+  background-color: rgba(255, 255, 255, 0.12);
 }
 
 /* ─── Student Login ─────────────────────────────────────────────────────── */
