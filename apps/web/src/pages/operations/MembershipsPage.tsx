@@ -10,6 +10,8 @@ import { useCurrentOrganization } from "./use-current-organization";
 
 const WEEK_IN_MS = 7 * 24 * 60 * 60 * 1000;
 
+type PagedMemberships = { data: StudentMembership[]; total: number; page: number; limit: number };
+
 export function MembershipsPage(): React.ReactElement {
   const organization = useCurrentOrganization();
   const [memberships, setMemberships] = useState<StudentMembership[]>([]);
@@ -18,8 +20,8 @@ export function MembershipsPage(): React.ReactElement {
     if (!organization) return;
 
     void apiClient
-      .get<StudentMembership[]>(`/operations/student-memberships?organizationId=${organization.id}`)
-      .then(setMemberships);
+      .get<PagedMemberships>(`/operations/student-memberships?organizationId=${organization.id}`)
+      .then((result) => setMemberships(result.data));
   }, [organization]);
 
   const expiringSoon = useMemo(() => {

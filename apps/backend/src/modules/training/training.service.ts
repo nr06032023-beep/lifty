@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { Inject, Injectable, NotFoundException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 
 import { AuditService } from "../core/audit/audit.service.js";
@@ -17,10 +17,28 @@ import type {
 } from "./dto/training.dto.js";
 import { ExerciseScopeDto } from "./dto/training.dto.js";
 
+type PagedResult<T> = {
+  data: T[];
+  total: number;
+  page: number;
+  limit: number;
+};
+
+function parsePage(
+  page?: string,
+  limit?: string
+): { skip: number; take: number; page: number; limit: number } {
+  const p = Math.max(1, parseInt(page ?? "1", 10) || 1);
+  const l = Math.min(200, Math.max(1, parseInt(limit ?? "50", 10) || 50));
+  return { skip: (p - 1) * l, take: l, page: p, limit: l };
+}
+
 @Injectable()
 export class TrainingService {
   constructor(
+    @Inject(PrismaService)
     private readonly prisma: PrismaService,
+    @Inject(AuditService)
     private readonly audit: AuditService
   ) {}
 
@@ -52,14 +70,21 @@ export class TrainingService {
     return exercise;
   }
 
-  async listExercises(organizationId?: string) {
+  async listExercises(
+    organizationId?: string,
+    page?: string,
+    limit?: string
+  ): Promise<PagedResult<Prisma.ExerciseGetPayload<Record<string, never>>>> {
+    const { skip, take, page: p, limit: l } = parsePage(page, limit);
     const exerciseScope: Prisma.ExerciseWhereInput[] = [{ scope: "GLOBAL" }];
     if (organizationId) exerciseScope.push({ organizationId });
+    const where: Prisma.ExerciseWhereInput = { status: "ACTIVE", OR: exerciseScope };
 
-    return this.prisma.exercise.findMany({
-      where: { status: "ACTIVE", OR: exerciseScope },
-      orderBy: { name: "asc" }
-    });
+    const [data, total] = await Promise.all([
+      this.prisma.exercise.findMany({ where, orderBy: { name: "asc" }, skip, take }),
+      this.prisma.exercise.count({ where })
+    ]);
+    return { data, total, page: p, limit: l };
   }
 
   async archiveExercise(id: string) {
@@ -89,12 +114,24 @@ export class TrainingService {
     return routine;
   }
 
-  async listRoutines(organizationId: string) {
-    return this.prisma.routine.findMany({
-      where: { organizationId, archivedAt: null },
-      include: { versions: true },
-      orderBy: { createdAt: "desc" }
-    });
+  async listRoutines(
+    organizationId: string,
+    page?: string,
+    limit?: string
+  ): Promise<PagedResult<Prisma.RoutineGetPayload<{ include: { versions: true } }>>> {
+    const { skip, take, page: p, limit: l } = parsePage(page, limit);
+    const where: Prisma.RoutineWhereInput = { organizationId, archivedAt: null };
+    const [data, total] = await Promise.all([
+      this.prisma.routine.findMany({
+        where,
+        include: { versions: true },
+        orderBy: { createdAt: "desc" },
+        skip,
+        take
+      }),
+      this.prisma.routine.count({ where })
+    ]);
+    return { data, total, page: p, limit: l };
   }
 
   async addRoutineExercise(routineVersionId: string, input: AddRoutineExerciseDto) {
@@ -143,14 +180,26 @@ export class TrainingService {
     });
   }
 
-  async listAssignments(organizationId: string, studentId?: string) {
+  async listAssignments(
+    organizationId: string,
+    studentId?: string,
+    page?: string,
+    limit?: string
+  ) {
+    const { skip, take, page: p, limit: l } = parsePage(page, limit);
     const where: Prisma.RoutineAssignmentWhereInput = { organizationId };
     if (studentId) where.studentId = studentId;
-    return this.prisma.routineAssignment.findMany({
-      where,
-      include: { routine: true, routineVersion: true, student: true },
-      orderBy: { createdAt: "desc" }
-    });
+    const [data, total] = await Promise.all([
+      this.prisma.routineAssignment.findMany({
+        where,
+        include: { routine: true, routineVersion: true, student: true },
+        orderBy: { createdAt: "desc" },
+        skip,
+        take
+      }),
+      this.prisma.routineAssignment.count({ where })
+    ]);
+    return { data, total, page: p, limit: l };
   }
 
   async createWorkout(input: CreateWorkoutDto) {
@@ -188,14 +237,26 @@ export class TrainingService {
     });
   }
 
-  async listWorkouts(organizationId: string, studentId?: string) {
+  async listWorkouts(
+    organizationId: string,
+    studentId?: string,
+    page?: string,
+    limit?: string
+  ) {
+    const { skip, take, page: p, limit: l } = parsePage(page, limit);
     const where: Prisma.WorkoutSessionWhereInput = { organizationId };
     if (studentId) where.studentId = studentId;
-    return this.prisma.workoutSession.findMany({
-      where,
-      include: { sets: { include: { exercise: true } }, student: true },
-      orderBy: { startedAt: "desc" }
-    });
+    const [data, total] = await Promise.all([
+      this.prisma.workoutSession.findMany({
+        where,
+        include: { sets: { include: { exercise: true } }, student: true },
+        orderBy: { startedAt: "desc" },
+        skip,
+        take
+      }),
+      this.prisma.workoutSession.count({ where })
+    ]);
+    return { data, total, page: p, limit: l };
   }
 
   async addBodyMetric(input: BodyMetricDto) {
@@ -261,14 +322,26 @@ export class TrainingService {
     });
   }
 
-  async listGoals(organizationId: string, studentId?: string) {
+  async listGoals(
+    organizationId: string,
+    studentId?: string,
+    page?: string,
+    limit?: string
+  ) {
+    const { skip, take, page: p, limit: l } = parsePage(page, limit);
     const where: Prisma.FitnessGoalWhereInput = { organizationId };
     if (studentId) where.studentId = studentId;
-    return this.prisma.fitnessGoal.findMany({
-      where,
-      include: { student: true, trainer: true },
-      orderBy: { createdAt: "desc" }
-    });
+    const [data, total] = await Promise.all([
+      this.prisma.fitnessGoal.findMany({
+        where,
+        include: { student: true, trainer: true },
+        orderBy: { createdAt: "desc" },
+        skip,
+        take
+      }),
+      this.prisma.fitnessGoal.count({ where })
+    ]);
+    return { data, total, page: p, limit: l };
   }
 
   async createComment(input: TrainingCommentDto) {
@@ -285,10 +358,20 @@ export class TrainingService {
     });
   }
 
-  async listComments(organizationId: string, studentId?: string) {
+  async listComments(
+    organizationId: string,
+    studentId?: string,
+    page?: string,
+    limit?: string
+  ) {
+    const { skip, take, page: p, limit: l } = parsePage(page, limit);
     const where: Prisma.TrainingCommentWhereInput = { organizationId };
     if (studentId) where.studentId = studentId;
-    return this.prisma.trainingComment.findMany({ where, orderBy: { createdAt: "desc" } });
+    const [data, total] = await Promise.all([
+      this.prisma.trainingComment.findMany({ where, orderBy: { createdAt: "desc" }, skip, take }),
+      this.prisma.trainingComment.count({ where })
+    ]);
+    return { data, total, page: p, limit: l };
   }
 
   async trainerPanel(organizationId: string, trainerId?: string) {

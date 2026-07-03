@@ -9,14 +9,16 @@ import { apiClient } from "../../shared/http/http-client";
 import type { Plan } from "./operations-types";
 import { useCurrentOrganization } from "./use-current-organization";
 
+type PagedPlans = { data: Plan[]; total: number; page: number; limit: number };
+
 export function PlansPage(): React.ReactElement {
   const organization = useCurrentOrganization();
   const [plans, setPlans] = useState<Plan[]>([]);
   useEffect(() => {
     if (organization)
       void apiClient
-        .get<Plan[]>(`/operations/plans?organizationId=${organization.id}`)
-        .then(setPlans);
+        .get<PagedPlans>(`/operations/plans?organizationId=${organization.id}`)
+        .then((result) => setPlans(result.data));
   }, [organization]);
 
   async function create(event: FormEvent<HTMLFormElement>): Promise<void> {

@@ -8,7 +8,7 @@ export function StudentRequireAuth({ children }: PropsWithChildren): React.React
   const location = useLocation();
 
   if (auth.status !== "authenticated") {
-    return <Navigate replace state={{ from: location.pathname }} to="/student/login" />;
+    return <Navigate replace state={{ from: location.pathname }} to="/login" />;
   }
 
   return <>{children}</>;

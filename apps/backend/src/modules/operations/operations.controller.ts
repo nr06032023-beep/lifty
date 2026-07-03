@@ -1,5 +1,6 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Inject, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
 
+import { OrganizationGuard } from "../core/auth/organization.guard.js";
 import type {
   CreateAttendanceDto,
   CreateNotificationDto,
@@ -15,9 +16,10 @@ import type {
 } from "./dto/operations.dto.js";
 import { OperationsService } from "./operations.service.js";
 
+@UseGuards(OrganizationGuard)
 @Controller("operations")
 export class OperationsController {
-  constructor(private readonly operations: OperationsService) {}
+  constructor(@Inject(OperationsService) private readonly operations: OperationsService) {}
 
   @Post("students")
   createStudent(@Body() input: CreateStudentDto) {
@@ -28,9 +30,11 @@ export class OperationsController {
   listStudents(
     @Query("organizationId") organizationId: string,
     @Query("search") search?: string,
-    @Query("status") status?: string
+    @Query("status") status?: string,
+    @Query("page") page?: string,
+    @Query("limit") limit?: string
   ) {
-    return this.operations.listStudents(organizationId, search, status);
+    return this.operations.listStudents(organizationId, search, status, page, limit);
   }
 
   @Get("students/:id")
@@ -54,8 +58,12 @@ export class OperationsController {
   }
 
   @Get("trainers")
-  listTrainers(@Query("organizationId") organizationId: string) {
-    return this.operations.listTrainers(organizationId);
+  listTrainers(
+    @Query("organizationId") organizationId: string,
+    @Query("page") page?: string,
+    @Query("limit") limit?: string
+  ) {
+    return this.operations.listTrainers(organizationId, page, limit);
   }
 
   @Get("trainers/:id")
@@ -74,8 +82,12 @@ export class OperationsController {
   }
 
   @Get("plans")
-  listPlans(@Query("organizationId") organizationId: string) {
-    return this.operations.listPlans(organizationId);
+  listPlans(
+    @Query("organizationId") organizationId: string,
+    @Query("page") page?: string,
+    @Query("limit") limit?: string
+  ) {
+    return this.operations.listPlans(organizationId, page, limit);
   }
 
   @Get("plans/:id")
@@ -96,9 +108,11 @@ export class OperationsController {
   @Get("student-memberships")
   listStudentMemberships(
     @Query("organizationId") organizationId: string,
-    @Query("status") status?: string
+    @Query("status") status?: string,
+    @Query("page") page?: string,
+    @Query("limit") limit?: string
   ) {
-    return this.operations.listStudentMemberships(organizationId, status);
+    return this.operations.listStudentMemberships(organizationId, status, page, limit);
   }
 
   @Post("attendances")
@@ -110,9 +124,11 @@ export class OperationsController {
   listAttendances(
     @Query("organizationId") organizationId: string,
     @Query("studentId") studentId?: string,
-    @Query("date") date?: string
+    @Query("date") date?: string,
+    @Query("page") page?: string,
+    @Query("limit") limit?: string
   ) {
-    return this.operations.listAttendances(organizationId, studentId, date);
+    return this.operations.listAttendances(organizationId, studentId, date, page, limit);
   }
 
   @Post("events")
@@ -121,8 +137,12 @@ export class OperationsController {
   }
 
   @Get("events")
-  listEvents(@Query("organizationId") organizationId: string) {
-    return this.operations.listEvents(organizationId);
+  listEvents(
+    @Query("organizationId") organizationId: string,
+    @Query("page") page?: string,
+    @Query("limit") limit?: string
+  ) {
+    return this.operations.listEvents(organizationId, page, limit);
   }
 
   @Post("notifications")
@@ -131,8 +151,12 @@ export class OperationsController {
   }
 
   @Get("notifications")
-  listNotifications(@Query("organizationId") organizationId: string) {
-    return this.operations.listNotifications(organizationId);
+  listNotifications(
+    @Query("organizationId") organizationId: string,
+    @Query("page") page?: string,
+    @Query("limit") limit?: string
+  ) {
+    return this.operations.listNotifications(organizationId, page, limit);
   }
 
   @Post("business-settings")

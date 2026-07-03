@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Inject, Param, Patch, Post, Query } from "@nestjs/common";
 
 import { AssignPermissionDto } from "./dto/assign-permission.dto.js";
 import { AssignRoleToMembershipDto } from "./dto/assign-role-to-membership.dto.js";
@@ -8,7 +8,7 @@ import { RolesService } from "./roles.service.js";
 
 @Controller("core")
 export class RolesController {
-  constructor(private readonly roles: RolesService) {}
+  constructor(@Inject(RolesService) private readonly roles: RolesService) {}
 
   @Get("permissions")
   listPermissions() {

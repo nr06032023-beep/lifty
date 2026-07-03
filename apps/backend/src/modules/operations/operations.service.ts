@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { Inject, Injectable, NotFoundException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 
 import { AuditService } from "../core/audit/audit.service.js";
@@ -17,10 +17,29 @@ import type {
   UpsertBusinessSettingsDto
 } from "./dto/operations.dto.js";
 
+export type PagedResult<T> = {
+  data: T[];
+  total: number;
+  page: number;
+  limit: number;
+};
+
+/** Parsea y normaliza los params de paginación recibidos como strings desde la query. */
+function parsePage(
+  page?: string,
+  limit?: string
+): { skip: number; take: number; page: number; limit: number } {
+  const p = Math.max(1, parseInt(page ?? "1", 10) || 1);
+  const l = Math.min(200, Math.max(1, parseInt(limit ?? "50", 10) || 50));
+  return { skip: (p - 1) * l, take: l, page: p, limit: l };
+}
+
 @Injectable()
 export class OperationsService {
   constructor(
+    @Inject(PrismaService)
     private readonly prisma: PrismaService,
+    @Inject(AuditService)
     private readonly audit: AuditService
   ) {}
 
@@ -44,7 +63,14 @@ export class OperationsService {
     return student;
   }
 
-  async listStudents(organizationId: string, search?: string, status?: string) {
+  async listStudents(
+    organizationId: string,
+    search?: string,
+    status?: string,
+    page?: string,
+    limit?: string
+  ): Promise<PagedResult<Prisma.StudentGetPayload<Record<string, never>>>> {
+    const { skip, take, page: p, limit: l } = parsePage(page, limit);
     const where: Prisma.StudentWhereInput = { organizationId, deletedAt: null };
     if (status) where.status = status as never;
     if (search) {
@@ -55,10 +81,11 @@ export class OperationsService {
       ];
     }
 
-    return this.prisma.student.findMany({
-      where,
-      orderBy: { createdAt: "desc" }
-    });
+    const [data, total] = await Promise.all([
+      this.prisma.student.findMany({ where, orderBy: { createdAt: "desc" }, skip, take }),
+      this.prisma.student.count({ where })
+    ]);
+    return { data, total, page: p, limit: l };
   }
 
   async getStudent(id: string) {
@@ -123,11 +150,18 @@ export class OperationsService {
     return trainer;
   }
 
-  async listTrainers(organizationId: string) {
-    return this.prisma.trainer.findMany({
-      where: { organizationId, deletedAt: null },
-      orderBy: { createdAt: "desc" }
-    });
+  async listTrainers(
+    organizationId: string,
+    page?: string,
+    limit?: string
+  ): Promise<PagedResult<Prisma.TrainerGetPayload<Record<string, never>>>> {
+    const { skip, take, page: p, limit: l } = parsePage(page, limit);
+    const where: Prisma.TrainerWhereInput = { organizationId, deletedAt: null };
+    const [data, total] = await Promise.all([
+      this.prisma.trainer.findMany({ where, orderBy: { createdAt: "desc" }, skip, take }),
+      this.prisma.trainer.count({ where })
+    ]);
+    return { data, total, page: p, limit: l };
   }
 
   async getTrainer(id: string) {
@@ -162,11 +196,18 @@ export class OperationsService {
     return plan;
   }
 
-  async listPlans(organizationId: string) {
-    return this.prisma.commercialPlan.findMany({
-      where: { organizationId, deletedAt: null },
-      orderBy: { createdAt: "desc" }
-    });
+  async listPlans(
+    organizationId: string,
+    page?: string,
+    limit?: string
+  ): Promise<PagedResult<Prisma.CommercialPlanGetPayload<Record<string, never>>>> {
+    const { skip, take, page: p, limit: l } = parsePage(page, limit);
+    const where: Prisma.CommercialPlanWhereInput = { organizationId, deletedAt: null };
+    const [data, total] = await Promise.all([
+      this.prisma.commercialPlan.findMany({ where, orderBy: { createdAt: "desc" }, skip, take }),
+      this.prisma.commercialPlan.count({ where })
+    ]);
+    return { data, total, page: p, limit: l };
   }
 
   async getPlan(id: string) {
@@ -218,15 +259,27 @@ export class OperationsService {
     return membership;
   }
 
-  async listStudentMemberships(organizationId: string, status?: string) {
+  async listStudentMemberships(
+    organizationId: string,
+    status?: string,
+    page?: string,
+    limit?: string
+  ) {
+    const { skip, take, page: p, limit: l } = parsePage(page, limit);
     const where: Prisma.StudentMembershipWhereInput = { organizationId };
     if (status) where.status = status as never;
 
-    return this.prisma.studentMembership.findMany({
-      where,
-      include: { student: true, plan: true },
-      orderBy: { expiresAt: "asc" }
-    });
+    const [data, total] = await Promise.all([
+      this.prisma.studentMembership.findMany({
+        where,
+        include: { student: true, plan: true },
+        orderBy: { expiresAt: "asc" },
+        skip,
+        take
+      }),
+      this.prisma.studentMembership.count({ where })
+    ]);
+    return { data, total, page: p, limit: l };
   }
 
   async createAttendance(input: CreateAttendanceDto) {
@@ -249,18 +302,31 @@ export class OperationsService {
     return attendance;
   }
 
-  async listAttendances(organizationId: string, studentId?: string, date?: string) {
+  async listAttendances(
+    organizationId: string,
+    studentId?: string,
+    date?: string,
+    page?: string,
+    limit?: string
+  ) {
+    const { skip, take, page: p, limit: l } = parsePage(page, limit);
     const start = date ? new Date(`${date}T00:00:00.000Z`) : undefined;
     const end = date ? new Date(`${date}T23:59:59.999Z`) : undefined;
     const where: Prisma.AttendanceRecordWhereInput = { organizationId };
     if (studentId) where.studentId = studentId;
     if (start && end) where.occurredAt = { gte: start, lte: end };
 
-    return this.prisma.attendanceRecord.findMany({
-      where,
-      include: { student: true, branch: true },
-      orderBy: { occurredAt: "desc" }
-    });
+    const [data, total] = await Promise.all([
+      this.prisma.attendanceRecord.findMany({
+        where,
+        include: { student: true, branch: true },
+        orderBy: { occurredAt: "desc" },
+        skip,
+        take
+      }),
+      this.prisma.attendanceRecord.count({ where })
+    ]);
+    return { data, total, page: p, limit: l };
   }
 
   async createEvent(input: CreateOperationalEventDto) {
@@ -273,11 +339,14 @@ export class OperationsService {
     });
   }
 
-  async listEvents(organizationId: string) {
-    return this.prisma.operationalEvent.findMany({
-      where: { organizationId },
-      orderBy: { startsAt: "asc" }
-    });
+  async listEvents(organizationId: string, page?: string, limit?: string) {
+    const { skip, take, page: p, limit: l } = parsePage(page, limit);
+    const where: Prisma.OperationalEventWhereInput = { organizationId };
+    const [data, total] = await Promise.all([
+      this.prisma.operationalEvent.findMany({ where, orderBy: { startsAt: "asc" }, skip, take }),
+      this.prisma.operationalEvent.count({ where })
+    ]);
+    return { data, total, page: p, limit: l };
   }
 
   async createNotification(input: CreateNotificationDto) {
@@ -286,11 +355,19 @@ export class OperationsService {
     });
   }
 
-  async listNotifications(organizationId: string) {
-    return this.prisma.internalNotification.findMany({
-      where: { organizationId },
-      orderBy: { createdAt: "desc" }
-    });
+  async listNotifications(organizationId: string, page?: string, limit?: string) {
+    const { skip, take, page: p, limit: l } = parsePage(page, limit);
+    const where: Prisma.InternalNotificationWhereInput = { organizationId };
+    const [data, total] = await Promise.all([
+      this.prisma.internalNotification.findMany({
+        where,
+        orderBy: { createdAt: "desc" },
+        skip,
+        take
+      }),
+      this.prisma.internalNotification.count({ where })
+    ]);
+    return { data, total, page: p, limit: l };
   }
 
   async upsertBusinessSettings(input: UpsertBusinessSettingsDto) {

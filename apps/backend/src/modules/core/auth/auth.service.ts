@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from "@nestjs/common";
+import { Inject, Injectable, UnauthorizedException } from "@nestjs/common";
 
 import { PrismaService } from "../../prisma/prisma.service.js";
 import { type PublicUser, toPublicUser } from "../users/public-user.js";
@@ -33,11 +33,41 @@ export interface StudentAuthResult extends AuthResult {
 
 @Injectable()
 export class AuthService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
   async login(input: LoginDto): Promise<AuthResult> {
     const user = await this.prisma.user.findUnique({
-      where: { email: input.email.toLowerCase() }
+      where: { email: input.email.toLowerCase() },
+      include: {
+        memberships: {
+          where: { status: "ACTIVE" },
+          select: { id: true, organizationId: true, role: true, status: true }
+        },
+        studentProfiles: {
+          where: { deletedAt: null },
+          select: {
+            id: true,
+            organizationId: true,
+            firstName: true,
+            lastName: true,
+            email: true,
+            status: true
+          },
+          take: 1
+        },
+        trainerProfiles: {
+          where: { deletedAt: null },
+          select: {
+            id: true,
+            organizationId: true,
+            firstName: true,
+            lastName: true,
+            email: true,
+            status: true
+          },
+          take: 1
+        }
+      }
     });
 
     if (!user || !(await verifyPassword(input.password, user.passwordHash))) {
@@ -50,7 +80,37 @@ export class AuthService {
 
     const updatedUser = await this.prisma.user.update({
       where: { id: user.id },
-      data: { lastAccessAt: new Date() }
+      data: { lastAccessAt: new Date() },
+      include: {
+        memberships: {
+          where: { status: "ACTIVE" },
+          select: { id: true, organizationId: true, role: true, status: true }
+        },
+        studentProfiles: {
+          where: { deletedAt: null },
+          select: {
+            id: true,
+            organizationId: true,
+            firstName: true,
+            lastName: true,
+            email: true,
+            status: true
+          },
+          take: 1
+        },
+        trainerProfiles: {
+          where: { deletedAt: null },
+          select: {
+            id: true,
+            organizationId: true,
+            firstName: true,
+            lastName: true,
+            email: true,
+            status: true
+          },
+          take: 1
+        }
+      }
     });
 
     return this.createSession(updatedUser.id, toPublicUser(updatedUser));
@@ -83,11 +143,41 @@ export class AuthService {
 
     const updatedUser = await this.prisma.user.update({
       where: { id: user.id },
-      data: { lastAccessAt: new Date() }
+      data: { lastAccessAt: new Date() },
+      include: {
+        memberships: {
+          where: { status: "ACTIVE" },
+          select: { id: true, organizationId: true, role: true, status: true }
+        },
+        studentProfiles: {
+          where: { deletedAt: null },
+          select: {
+            id: true,
+            organizationId: true,
+            firstName: true,
+            lastName: true,
+            email: true,
+            status: true
+          },
+          take: 1
+        },
+        trainerProfiles: {
+          where: { deletedAt: null },
+          select: {
+            id: true,
+            organizationId: true,
+            firstName: true,
+            lastName: true,
+            email: true,
+            status: true
+          },
+          take: 1
+        }
+      }
     });
     const session = await this.createSession(updatedUser.id, toPublicUser(updatedUser));
 
-    return { ...session, student };
+    return { ...session, student: updatedUser.studentProfiles.at(0) ?? student };
   }
 
   async logout(refreshToken: string): Promise<{ success: true }> {
@@ -106,7 +196,40 @@ export class AuthService {
     const refreshTokenHash = await hashToken(refreshToken);
     const session = await this.prisma.authSession.findUnique({
       where: { refreshTokenHash },
-      include: { user: true }
+      include: {
+        user: {
+          include: {
+            memberships: {
+              where: { status: "ACTIVE" },
+              select: { id: true, organizationId: true, role: true, status: true }
+            },
+            studentProfiles: {
+              where: { deletedAt: null },
+              select: {
+                id: true,
+                organizationId: true,
+                firstName: true,
+                lastName: true,
+                email: true,
+                status: true
+              },
+              take: 1
+            },
+            trainerProfiles: {
+              where: { deletedAt: null },
+              select: {
+                id: true,
+                organizationId: true,
+                firstName: true,
+                lastName: true,
+                email: true,
+                status: true
+              },
+              take: 1
+            }
+          }
+        }
+      }
     });
 
     if (!session || session.revokedAt || session.refreshExpiresAt <= new Date()) {
@@ -200,7 +323,40 @@ export class AuthService {
   async validateAccessToken(accessToken: string): Promise<PublicUser> {
     const session = await this.prisma.authSession.findUnique({
       where: { accessTokenHash: await hashToken(accessToken) },
-      include: { user: true }
+      include: {
+        user: {
+          include: {
+            memberships: {
+              where: { status: "ACTIVE" },
+              select: { id: true, organizationId: true, role: true, status: true }
+            },
+            studentProfiles: {
+              where: { deletedAt: null },
+              select: {
+                id: true,
+                organizationId: true,
+                firstName: true,
+                lastName: true,
+                email: true,
+                status: true
+              },
+              take: 1
+            },
+            trainerProfiles: {
+              where: { deletedAt: null },
+              select: {
+                id: true,
+                organizationId: true,
+                firstName: true,
+                lastName: true,
+                email: true,
+                status: true
+              },
+              take: 1
+            }
+          }
+        }
+      }
     });
 
     if (!session || session.revokedAt || session.expiresAt <= new Date()) {

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Req, UnauthorizedException } from "@nestjs/common";
+import { Body, Controller, Get, Inject, Post, Req, UnauthorizedException } from "@nestjs/common";
 
 import type { AuthenticatedRequest } from "./authenticated-request.js";
 import { AuthService } from "./auth.service.js";
@@ -11,7 +11,7 @@ import { VerifyEmailDto } from "./dto/verify-email.dto.js";
 
 @Controller("core/auth")
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  constructor(@Inject(AuthService) private readonly auth: AuthService) {}
 
   @Post("login")
   login(@Body() input: LoginDto) {

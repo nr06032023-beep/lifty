@@ -1,6 +1,7 @@
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { PropsWithChildren } from "react";
 
+import { useAuth } from "../auth/AuthProvider";
 import { studentApiClient } from "../../shared/http/http-client";
 
 export type StudentSession = {
@@ -29,6 +30,7 @@ type StudentLoginResponse = {
 const StudentAuthContext = createContext<StudentAuthState | null>(null);
 
 export function StudentAuthProvider({ children }: PropsWithChildren): React.ReactElement {
+  const mainAuth = useAuth();
   const [student, setStudent] = useState<StudentSession | null>(() => {
     const storedStudent = window.localStorage.getItem("lifty.student.profile");
     return storedStudent ? (JSON.parse(storedStudent) as StudentSession) : null;
@@ -36,6 +38,26 @@ export function StudentAuthProvider({ children }: PropsWithChildren): React.Reac
   const [accessToken, setAccessToken] = useState<string | null>(() =>
     window.localStorage.getItem("lifty.student.accessToken")
   );
+
+  useEffect(() => {
+    if (mainAuth.user?.accountType !== "STUDENT" || !mainAuth.user.studentProfile) return;
+
+    const mainAccessToken = window.localStorage.getItem("lifty.accessToken");
+    const mainRefreshToken = window.localStorage.getItem("lifty.refreshToken");
+
+    if (!mainAccessToken) return;
+
+    window.localStorage.setItem("lifty.student.accessToken", mainAccessToken);
+    if (mainRefreshToken) {
+      window.localStorage.setItem("lifty.student.refreshToken", mainRefreshToken);
+    }
+    window.localStorage.setItem(
+      "lifty.student.profile",
+      JSON.stringify(mainAuth.user.studentProfile)
+    );
+    setAccessToken(mainAccessToken);
+    setStudent(mainAuth.user.studentProfile);
+  }, [mainAuth.user]);
 
   const login = useCallback(async (email: string, password: string) => {
     const result = await studentApiClient.post<StudentLoginResponse>("/core/auth/student-login", {
@@ -62,7 +84,11 @@ export function StudentAuthProvider({ children }: PropsWithChildren): React.Reac
     window.localStorage.removeItem("lifty.student.profile");
     setAccessToken(null);
     setStudent(null);
-  }, []);
+
+    if (mainAuth.user?.accountType === "STUDENT") {
+      await mainAuth.logout();
+    }
+  }, [mainAuth]);
 
   const value = useMemo<StudentAuthState>(
     () => ({

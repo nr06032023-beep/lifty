@@ -82,8 +82,13 @@ export function DashboardPage(): React.ReactElement {
     return <Loader />;
   }
 
+  const activeStudents = reports?.activeStudents ?? summary.studentsCount;
+  const activeMemberships = reports?.activeMemberships ?? summary.activeMembershipsCount;
+  const attendances = reports?.attendances ?? 0;
+  const chartBars = [42, 58, 76, 96, 68, 52, 36];
+
   return (
-    <section className="page-surface">
+    <section className="page-surface dashboard-page">
       <div className="surface-hero">
         <p className="section-kicker">Operacion en vivo</p>
         <div className="page-header">
@@ -97,15 +102,39 @@ export function DashboardPage(): React.ReactElement {
         </div>
       </div>
 
-      <div className="kpi-grid">
+      <div className="dashboard-bento">
         <article className="kpi-card">
           <div className="kpi-card__top">
             <span className="kpi-icon material-symbols-outlined">group</span>
-            <span className="kpi-trend">Real</span>
+            <span className="kpi-trend">Activo</span>
           </div>
           <div>
             <p className="kpi-label">Alumnos activos</p>
-            <p className="kpi-value">{reports?.activeStudents ?? summary.studentsCount}</p>
+            <p className="kpi-value">{activeStudents}</p>
+          </div>
+        </article>
+        <article className="kpi-card">
+          <div className="kpi-card__top">
+            <span className="kpi-icon material-symbols-outlined">payments</span>
+            <span className="kpi-trend">Real</span>
+          </div>
+          <div>
+            <p className="kpi-label">Membresias activas</p>
+            <p className="kpi-value">{activeMemberships}</p>
+          </div>
+        </article>
+        <article className="kpi-card kpi-card--chart">
+          <div className="kpi-card__top">
+            <div>
+              <p className="kpi-label">Asistencia registrada</p>
+              <p className="kpi-value">{attendances}</p>
+            </div>
+            <span className="material-symbols-outlined kpi-chart-icon">trending_up</span>
+          </div>
+          <div className="mini-bar-chart" aria-hidden="true">
+            {chartBars.map((height) => (
+              <span key={height} style={{ height: `${height}%` }} />
+            ))}
           </div>
         </article>
         <article className="kpi-card">
@@ -120,18 +149,6 @@ export function DashboardPage(): React.ReactElement {
         </article>
         <article className="kpi-card">
           <div className="kpi-card__top">
-            <span className="kpi-icon material-symbols-outlined">payments</span>
-            <span className="kpi-trend">Real</span>
-          </div>
-          <div>
-            <p className="kpi-label">Membresias activas</p>
-            <p className="kpi-value">
-              {reports?.activeMemberships ?? summary.activeMembershipsCount}
-            </p>
-          </div>
-        </article>
-        <article className="kpi-card">
-          <div className="kpi-card__top">
             <span className="kpi-icon material-symbols-outlined">warning</span>
             <span className="kpi-trend">7 dias</span>
           </div>
@@ -142,16 +159,26 @@ export function DashboardPage(): React.ReactElement {
         </article>
       </div>
 
-      <div className="insight-grid">
+      <div className="operational-grid">
         <section className="glass-panel">
           <div className="panel-header">
             <h2>Acciones rapidas</h2>
+            <span className="chip active">{summary.quickActions.length} disponibles</span>
           </div>
           {summary.quickActions.length ? (
-            <div className="action-row">
+            <div className="session-list">
               {summary.quickActions.map((action) => (
-                <Link className="button-link secondary" key={action.path} to={action.path}>
-                  {action.label}
+                <Link className="session-row" key={action.path} to={action.path}>
+                  <span className="session-time">
+                    <strong>Ahora</strong>
+                    <small>Accion</small>
+                  </span>
+                  <span className="session-divider" />
+                  <span>
+                    <strong>{action.label}</strong>
+                    <small>Continuar en {action.path}</small>
+                  </span>
+                  <span className="material-symbols-outlined">chevron_right</span>
                 </Link>
               ))}
             </div>
@@ -161,13 +188,23 @@ export function DashboardPage(): React.ReactElement {
         </section>
         <section className="glass-panel">
           <div className="panel-header">
-            <h2>Asistencia registrada</h2>
-            <span className="chip active">{reports?.attendances ?? 0} ingresos</span>
+            <h2>Agenda operativa</h2>
+            <span className="material-symbols-outlined panel-icon">calendar_month</span>
           </div>
-          <p className="muted">
-            Total reportado por el backend. Las curvas por hora se mostraran cuando exista un
-            endpoint de agregaciones temporales.
-          </p>
+          <ol className="timeline compact">
+            <li>
+              <strong>{summary.upcomingExpirationsCount} vencimientos proximos</strong>
+              <span className="muted">Revisar renovaciones dentro de los proximos 7 dias.</span>
+            </li>
+            <li>
+              <strong>{summary.trainersCount} entrenadores activos</strong>
+              <span className="muted">Staff disponible para planificar rutinas y clases.</span>
+            </li>
+            <li>
+              <strong>{attendances} ingresos registrados</strong>
+              <span className="muted">Total consolidado por el backend operativo.</span>
+            </li>
+          </ol>
         </section>
       </div>
     </section>

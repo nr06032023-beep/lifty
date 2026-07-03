@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { Card } from "../../shared/components/Card";
 import { useCurrentOrganization } from "../operations/use-current-organization";
 import { apiClient } from "../../shared/http/http-client";
@@ -21,7 +22,17 @@ export function TrainerPanelPage(): React.ReactElement {
   }, [organization]);
   return (
     <section className="page-surface">
-      <h1>Panel del entrenador</h1>
+      <div className="surface-hero">
+        <p className="section-kicker">Entrenador</p>
+        <div className="page-header">
+          <div>
+            <h1>Panel del entrenador</h1>
+            <p className="section-copy">
+              Seguimiento operativo de alumnos, objetivos, rutinas y actividad reciente.
+            </p>
+          </div>
+        </div>
+      </div>
       <div className="metric-grid">
         <Card>
           <span>Entrenaron hoy</span>
@@ -39,6 +50,63 @@ export function TrainerPanelPage(): React.ReactElement {
           <span>Objetivos abiertos</span>
           <strong>{panel?.goals.length ?? 0}</strong>
         </Card>
+      </div>
+
+      <div className="operational-grid">
+        <section className="glass-panel">
+          <div className="panel-header">
+            <h2>Alumnos</h2>
+            <Link className="button-link secondary" to="/routine-assignments">
+              Asignar rutina
+            </Link>
+          </div>
+          {panel?.students.length ? (
+            <div className="session-list">
+              {panel.students.map((student) => (
+                <article className="session-row" key={student.id}>
+                  <span className="session-time">
+                    <strong>
+                      {student.firstName.at(0)}
+                      {student.lastName.at(0)}
+                    </strong>
+                    <small>Alumno</small>
+                  </span>
+                  <span className="session-divider" />
+                  <span>
+                    <strong>
+                      {student.firstName} {student.lastName}
+                    </strong>
+                    <small>Rutinas, cargas, reps, peso y progreso asociados al perfil.</small>
+                  </span>
+                  <span className="material-symbols-outlined">monitoring</span>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <p className="muted">Todavia no hay alumnos visibles para este entrenador.</p>
+          )}
+        </section>
+
+        <section className="glass-panel">
+          <div className="panel-header">
+            <h2>Objetivos abiertos</h2>
+            <Link className="button-link secondary" to="/routines">
+              Crear rutina
+            </Link>
+          </div>
+          {panel?.goals.length ? (
+            <ul className="timeline compact">
+              {panel.goals.map((goal) => (
+                <li key={goal.id}>
+                  <strong>{goal.title}</strong>
+                  <span className="muted">Pendiente de seguimiento tecnico.</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted">No hay objetivos abiertos.</p>
+          )}
+        </section>
       </div>
     </section>
   );

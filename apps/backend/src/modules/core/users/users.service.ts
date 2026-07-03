@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 
 import { hashPassword } from "../auth/auth-tokens.js";
 import { AuditService } from "../audit/audit.service.js";
@@ -10,7 +10,9 @@ import { type PublicUser, toPublicUser } from "./public-user.js";
 @Injectable()
 export class UsersService {
   constructor(
+    @Inject(PrismaService)
     private readonly prisma: PrismaService,
+    @Inject(AuditService)
     private readonly audit: AuditService
   ) {}
 

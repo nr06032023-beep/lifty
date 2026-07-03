@@ -3,18 +3,41 @@ import type { PropsWithChildren } from "react";
 
 import { apiClient } from "../../shared/http/http-client";
 
+export type AccountType = "SUPER_ADMIN" | "ADMIN" | "TRAINER" | "STUDENT";
+
+export type CurrentMembership = {
+  id: string;
+  organizationId: string;
+  role: "OWNER" | "ADMIN" | "TRAINER" | "RECEPTIONIST" | "STUDENT";
+  status: string;
+};
+
+export type CurrentPersonProfile = {
+  id: string;
+  organizationId: string;
+  firstName: string;
+  lastName: string;
+  email: string | null;
+  status: string;
+};
+
 export type CurrentUser = {
   id: string;
   firstName: string;
   lastName: string;
   email: string;
   status: string;
+  systemRole: "USER" | "SUPER_ADMIN";
+  accountType: AccountType;
+  memberships: CurrentMembership[];
+  studentProfile: CurrentPersonProfile | null;
+  trainerProfile: CurrentPersonProfile | null;
 };
 
 type AuthState = {
   status: "anonymous" | "authenticated";
   user: CurrentUser | null;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<CurrentUser>;
   logout: () => Promise<void>;
 };
 
@@ -29,7 +52,7 @@ export const AuthContext = createContext<AuthState | null>(null);
 export function AuthProvider({ children }: PropsWithChildren): React.ReactElement {
   const [user, setUser] = useState<CurrentUser | null>(() => {
     const storedUser = window.localStorage.getItem("lifty.user");
-    return storedUser ? (JSON.parse(storedUser) as CurrentUser) : null;
+    return storedUser ? normalizeStoredUser(JSON.parse(storedUser) as Partial<CurrentUser>) : null;
   });
 
   const login = useCallback(async (email: string, password: string) => {
@@ -38,7 +61,18 @@ export function AuthProvider({ children }: PropsWithChildren): React.ReactElemen
     window.localStorage.setItem("lifty.accessToken", result.accessToken);
     window.localStorage.setItem("lifty.refreshToken", result.refreshToken);
     window.localStorage.setItem("lifty.user", JSON.stringify(result.user));
+
+    if (result.user.accountType === "STUDENT" && result.user.studentProfile) {
+      window.localStorage.setItem("lifty.student.accessToken", result.accessToken);
+      window.localStorage.setItem("lifty.student.refreshToken", result.refreshToken);
+      window.localStorage.setItem(
+        "lifty.student.profile",
+        JSON.stringify(result.user.studentProfile)
+      );
+    }
+
     setUser(result.user);
+    return result.user;
   }, []);
 
   const logout = useCallback(async () => {
@@ -51,6 +85,9 @@ export function AuthProvider({ children }: PropsWithChildren): React.ReactElemen
     window.localStorage.removeItem("lifty.accessToken");
     window.localStorage.removeItem("lifty.refreshToken");
     window.localStorage.removeItem("lifty.user");
+    window.localStorage.removeItem("lifty.student.accessToken");
+    window.localStorage.removeItem("lifty.student.refreshToken");
+    window.localStorage.removeItem("lifty.student.profile");
     setUser(null);
   }, []);
 
@@ -75,4 +112,27 @@ export function useAuth(): AuthState {
   }
 
   return context;
+}
+
+export function getAccountHomePath(user: CurrentUser): string {
+  if (user.accountType === "STUDENT") return "/student";
+  if (user.accountType === "TRAINER") return "/trainer";
+  if (user.accountType === "SUPER_ADMIN") return "/superadmin";
+
+  return "/";
+}
+
+function normalizeStoredUser(user: Partial<CurrentUser>): CurrentUser {
+  return {
+    id: user.id ?? "",
+    firstName: user.firstName ?? "Lifty",
+    lastName: user.lastName ?? "User",
+    email: user.email ?? "",
+    status: user.status ?? "ACTIVE",
+    systemRole: user.systemRole ?? "USER",
+    accountType: user.accountType ?? (user.systemRole === "SUPER_ADMIN" ? "SUPER_ADMIN" : "ADMIN"),
+    memberships: user.memberships ?? [],
+    studentProfile: user.studentProfile ?? null,
+    trainerProfile: user.trainerProfile ?? null
+  };
 }

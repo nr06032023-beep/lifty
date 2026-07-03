@@ -9,6 +9,8 @@ import { apiClient } from "../../shared/http/http-client";
 import type { Trainer } from "./operations-types";
 import { useCurrentOrganization } from "./use-current-organization";
 
+type PagedTrainers = { data: Trainer[]; total: number; page: number; limit: number };
+
 export function TrainersPage(): React.ReactElement {
   const organization = useCurrentOrganization();
   const [trainers, setTrainers] = useState<Trainer[]>([]);
@@ -17,8 +19,8 @@ export function TrainersPage(): React.ReactElement {
     if (!organization) return;
 
     void apiClient
-      .get<Trainer[]>(`/operations/trainers?organizationId=${organization.id}`)
-      .then(setTrainers);
+      .get<PagedTrainers>(`/operations/trainers?organizationId=${organization.id}`)
+      .then((result) => setTrainers(result.data));
   }, [organization]);
 
   const activeCount = trainers.filter((trainer) => trainer.status === "ACTIVE").length;

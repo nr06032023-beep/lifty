@@ -1,10 +1,10 @@
-import { Controller, Get, Query } from "@nestjs/common";
+import { Controller, Get, Inject, Query } from "@nestjs/common";
 
 import { DashboardService } from "./dashboard.service.js";
 
 @Controller("core/dashboard")
 export class DashboardController {
-  constructor(private readonly dashboard: DashboardService) {}
+  constructor(@Inject(DashboardService) private readonly dashboard: DashboardService) {}
 
   @Get()
   summary(@Query("organizationId") organizationId: string) {

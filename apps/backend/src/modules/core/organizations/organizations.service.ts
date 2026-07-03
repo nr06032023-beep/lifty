@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import type { Branch, Gym, Membership, Organization, Prisma } from "@prisma/client";
 
 import { AuditService } from "../audit/audit.service.js";
@@ -12,7 +12,9 @@ import type { UpdateOrganizationDto } from "./dto/update-organization.dto.js";
 @Injectable()
 export class OrganizationsService {
   constructor(
+    @Inject(PrismaService)
     private readonly prisma: PrismaService,
+    @Inject(AuditService)
     private readonly audit: AuditService
   ) {}
 

@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 
 import { createPlainToken, hashToken } from "../core/auth/auth-tokens.js";
 import { PrismaService } from "../prisma/prisma.service.js";
@@ -20,7 +20,7 @@ import type {
 
 @Injectable()
 export class AdvancedService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
   createScheduleEvent(input: ScheduleEventDto) {
     return this.prisma.scheduleEvent.create({

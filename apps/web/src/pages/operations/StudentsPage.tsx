@@ -10,9 +10,12 @@ import { apiClient } from "../../shared/http/http-client";
 import type { Student } from "./operations-types";
 import { useCurrentOrganization } from "./use-current-organization";
 
+type PagedStudents = { data: Student[]; total: number; page: number; limit: number };
+
 export function StudentsPage(): React.ReactElement {
   const organization = useCurrentOrganization();
   const [students, setStudents] = useState<Student[]>([]);
+  const [total, setTotal] = useState(0);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
 
@@ -21,7 +24,12 @@ export function StudentsPage(): React.ReactElement {
     const params = new URLSearchParams({ organizationId: organization.id });
     if (query) params.set("search", query);
     if (status) params.set("status", status);
-    void apiClient.get<Student[]>(`/operations/students?${params.toString()}`).then(setStudents);
+    void apiClient
+      .get<PagedStudents>(`/operations/students?${params.toString()}`)
+      .then((result) => {
+        setStudents(result.data);
+        setTotal(result.total);
+      });
   }, [organization, query, status]);
 
   async function create(event: FormEvent<HTMLFormElement>): Promise<void> {
@@ -74,7 +82,7 @@ export function StudentsPage(): React.ReactElement {
           </div>
           <div>
             <p className="kpi-label">Total alumnos</p>
-            <p className="kpi-value">{students.length}</p>
+            <p className="kpi-value">{total}</p>
           </div>
         </article>
         <article className="kpi-card">

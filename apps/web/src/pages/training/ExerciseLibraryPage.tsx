@@ -9,15 +9,17 @@ import { apiClient } from "../../shared/http/http-client";
 import { useCurrentOrganization } from "../operations/use-current-organization";
 import type { Exercise } from "./training-types";
 
+type PagedExercises = { data: Exercise[]; total: number; page: number; limit: number };
+
 export function ExerciseLibraryPage(): React.ReactElement {
   const organization = useCurrentOrganization();
   const [items, setItems] = useState<Exercise[]>([]);
   useEffect(() => {
     void apiClient
-      .get<Exercise[]>(
+      .get<PagedExercises>(
         `/training/exercises${organization ? `?organizationId=${organization.id}` : ""}`
       )
-      .then(setItems);
+      .then((result) => setItems(result.data));
   }, [organization]);
   async function create(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();

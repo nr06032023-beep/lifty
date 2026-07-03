@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Inject, Param, Patch, Post } from "@nestjs/common";
 
 import { CreateBranchDto } from "./dto/create-branch.dto.js";
 import { CreateGymDto } from "./dto/create-gym.dto.js";
@@ -9,7 +9,7 @@ import { OrganizationsService } from "./organizations.service.js";
 
 @Controller("core/organizations")
 export class OrganizationsController {
-  constructor(private readonly organizations: OrganizationsService) {}
+  constructor(@Inject(OrganizationsService) private readonly organizations: OrganizationsService) {}
 
   @Post()
   create(@Body() input: CreateOrganizationDto) {

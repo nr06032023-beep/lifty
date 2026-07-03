@@ -1,5 +1,6 @@
-import { Body, Controller, Get, Param, Patch, Post, Query } from "@nestjs/common";
+import { Body, Controller, Get, Inject, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
 
+import { OrganizationGuard } from "../core/auth/organization.guard.js";
 import type {
   AiRequestDto,
   AutomationRuleDto,
@@ -17,9 +18,10 @@ import type {
 } from "./dto/advanced.dto.js";
 import { AdvancedService } from "./advanced.service.js";
 
+@UseGuards(OrganizationGuard)
 @Controller("advanced")
 export class AdvancedController {
-  constructor(private readonly advanced: AdvancedService) {}
+  constructor(@Inject(AdvancedService) private readonly advanced: AdvancedService) {}
 
   @Post("schedule-events") createScheduleEvent(@Body() input: ScheduleEventDto) {
     return this.advanced.createScheduleEvent(input);

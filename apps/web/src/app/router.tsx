@@ -1,10 +1,15 @@
 import { createBrowserRouter, Navigate } from "react-router-dom";
 
 import { StudentAuthProvider } from "../features/student/StudentAuthProvider";
+import { RequireAuth } from "../features/auth/RequireAuth";
 import { AppLayout } from "../layouts/AppLayout";
 import { StudentPortalLayout } from "../layouts/StudentPortalLayout";
+import {
+  AccountHomePage,
+  SuperAdminHomePage,
+  TrainerWorkspacePage
+} from "../pages/AccountHomePage";
 import { ChangePasswordPage } from "../pages/ChangePasswordPage";
-import { DashboardPage } from "../pages/DashboardPage";
 import { LoginPage } from "../pages/LoginPage";
 import { OrganizationSettingsPage } from "../pages/OrganizationSettingsPage";
 import { BranchesPage } from "../pages/operations/BranchesPage";
@@ -32,7 +37,6 @@ import { ExerciseLibraryPage } from "../pages/training/ExerciseLibraryPage";
 import { GoalsAndCommentsPage } from "../pages/training/GoalsAndCommentsPage";
 import { RoutineAssignmentsPage } from "../pages/training/RoutineAssignmentsPage";
 import { RoutineBuilderPage } from "../pages/training/RoutineBuilderPage";
-import { StudentLoginPage } from "../pages/training/StudentLoginPage";
 import { StudentPwaPage } from "../pages/training/StudentPwaPage";
 import { StudentRequireAuth } from "../pages/training/StudentRequireAuth";
 import { TrainerPanelPage } from "../pages/training/TrainerPanelPage";
@@ -55,6 +59,9 @@ import {
 } from "../pages/launch/LaunchPages";
 
 export const router = createBrowserRouter([
+  { path: "/login", element: <LoginPage /> },
+  { path: "/recover-password", element: <RecoverPasswordPage /> },
+  { path: "/register-gym", element: <RegisterGymPage /> },
   {
     path: "/student",
     element: (
@@ -63,7 +70,7 @@ export const router = createBrowserRouter([
       </StudentAuthProvider>
     ),
     children: [
-      { path: "login", element: <StudentLoginPage /> },
+      { path: "login", element: <Navigate replace to="/login" /> },
       {
         index: true,
         element: (
@@ -111,14 +118,17 @@ export const router = createBrowserRouter([
   { path: "/training-goals", element: <Navigate replace to="/student/goals" /> },
   {
     path: "/",
-    element: <AppLayout />,
+    element: (
+      <RequireAuth>
+        <AppLayout />
+      </RequireAuth>
+    ),
     children: [
-      { index: true, element: <DashboardPage /> },
-      { path: "login", element: <LoginPage /> },
+      { index: true, element: <AccountHomePage /> },
+      { path: "superadmin", element: <SuperAdminHomePage /> },
+      { path: "trainer", element: <TrainerWorkspacePage /> },
       { path: "site", element: <CommercialSitePage /> },
-      { path: "recover-password", element: <RecoverPasswordPage /> },
       { path: "change-password", element: <ChangePasswordPage /> },
-      { path: "register-gym", element: <RegisterGymPage /> },
       { path: "organizations", element: <OrganizationsListPage /> },
       { path: "organizations/new", element: <OrganizationFormPage /> },
       { path: "organizations/:id", element: <OrganizationDetailPage /> },
