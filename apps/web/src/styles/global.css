@@ -1163,18 +1163,12 @@ th {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-.student-home .card {
-  min-height: 116px;
-  align-content: end;
-  font-weight: 800;
-}
+/* ─── Student Portal Shell ──────────────────────────────────────────────── */
 
 .student-portal-shell {
-  min-height: 100vh;
-  background:
-    radial-gradient(circle at top left, rgba(20, 184, 166, 0.12), transparent 28rem),
-    linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%);
-  color: #0f172a;
+  min-height: 100dvh;
+  background: var(--color-bg);
+  color: var(--color-text);
   display: grid;
   grid-template-rows: auto 1fr auto;
 }
@@ -1186,90 +1180,298 @@ th {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px clamp(16px, 4vw, 32px);
-  background: rgba(248, 250, 252, 0.88);
+  padding: 14px clamp(16px, 4vw, 28px);
+  background: rgba(10, 10, 10, 0.88);
   backdrop-filter: blur(16px);
-  border-bottom: 1px solid rgba(148, 163, 184, 0.28);
+  border-bottom: 1px solid var(--color-border-soft);
+}
+
+.student-portal-header .brand-mark {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--color-brand);
+}
+
+.student-portal-header .brand-mark .material-symbols-outlined {
+  font-size: 1.1rem;
+  color: var(--color-brand);
 }
 
 .student-portal-main {
-  width: min(100%, 760px);
+  width: min(100%, 640px);
   margin: 0 auto;
-  padding: clamp(16px, 4vw, 32px) clamp(14px, 4vw, 28px) 96px;
+  padding: clamp(20px, 5vw, 36px) clamp(16px, 4vw, 24px) 100px;
 }
 
 .student-portal-page {
   display: grid;
-  gap: 18px;
+  gap: 20px;
 }
+
+/* ─── Student bottom nav ────────────────────────────────────────────────── */
 
 .student-portal-nav {
   position: fixed;
   left: 50%;
-  bottom: 14px;
+  bottom: 16px;
   z-index: 30;
-  width: min(calc(100% - 24px), 520px);
+  width: min(calc(100% - 24px), 480px);
   transform: translateX(-50%);
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   gap: 4px;
   padding: 8px;
-  border: 1px solid rgba(148, 163, 184, 0.24);
+  border: 1px solid var(--color-border);
   border-radius: 24px;
-  background: rgba(15, 23, 42, 0.92);
-  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.24);
+  background: rgba(26, 26, 26, 0.96);
+  backdrop-filter: blur(20px);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(230, 255, 0, 0.06);
 }
 
 .student-portal-nav a {
   min-width: 0;
-  color: rgba(255, 255, 255, 0.72);
+  color: var(--color-muted);
   text-decoration: none;
   display: grid;
   justify-items: center;
-  gap: 2px;
+  gap: 3px;
   padding: 8px 4px;
   border-radius: 16px;
-  font-size: 0.72rem;
+  font-size: 0.68rem;
   font-weight: 700;
+  letter-spacing: 0.01em;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.student-portal-nav a:hover {
+  color: var(--color-text);
 }
 
 .student-portal-nav a.active {
-  color: #0f172a;
-  background: #ffffff;
+  color: #0f0f0f;
+  background: var(--color-brand);
 }
 
 .student-portal-nav .material-symbols-outlined {
-  font-size: 1.25rem;
+  font-size: 1.2rem;
 }
 
+/* ─── Student Login ─────────────────────────────────────────────────────── */
+
 .student-login-screen {
-  min-height: calc(100vh - 72px);
+  min-height: calc(100dvh - 64px);
   display: grid;
   align-content: center;
-  gap: 24px;
-  padding: clamp(18px, 6vw, 42px);
+  gap: 32px;
+  padding: clamp(24px, 7vw, 48px) clamp(20px, 5vw, 36px);
+}
+
+.student-login-brand {
+  display: grid;
+  gap: 16px;
+}
+
+.student-login-brand-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.1rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--color-brand);
+}
+
+.student-login-brand-mark .material-symbols-outlined {
+  font-size: 1.3rem;
 }
 
 .student-login-screen h1 {
   margin: 0;
-  font-size: clamp(2.4rem, 14vw, 4rem);
+  font-size: clamp(2.4rem, 13vw, 3.6rem);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+  color: var(--color-text);
+}
+
+.student-login-screen .section-copy {
+  color: var(--color-muted);
+  font-size: 0.95rem;
+  margin: 4px 0 0;
 }
 
 .student-login-card {
   display: grid;
-  gap: 14px;
-  padding: 18px;
-  border: 1px solid rgba(148, 163, 184, 0.28);
-  border-radius: 22px;
-  background: rgba(255, 255, 255, 0.86);
-  box-shadow: 0 20px 60px rgba(15, 23, 42, 0.12);
+  gap: 16px;
+  padding: 24px;
+  border: 1px solid var(--color-border);
+  border-radius: 20px;
+  background: var(--color-surface);
 }
 
 .student-login-card label {
   display: grid;
   gap: 8px;
-  font-weight: 700;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-muted);
 }
+
+.student-login-card input {
+  width: 100%;
+  padding: 12px 14px;
+  background: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  color: var(--color-text);
+  font-size: 1rem;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.student-login-card input:focus {
+  border-color: var(--color-brand);
+  box-shadow: var(--glow-brand);
+}
+
+.student-login-card button[type="submit"] {
+  width: 100%;
+  padding: 14px;
+  margin-top: 4px;
+  background: var(--color-brand);
+  border: none;
+  border-radius: 12px;
+  color: #0a0a0a;
+  font-size: 1rem;
+  font-weight: 800;
+  cursor: pointer;
+  letter-spacing: -0.01em;
+  transition: opacity 0.15s ease, transform 0.1s ease;
+}
+
+.student-login-card button[type="submit"]:hover {
+  opacity: 0.9;
+  transform: translateY(-1px);
+}
+
+.student-login-error {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(255, 107, 74, 0.12);
+  border: 1px solid rgba(255, 107, 74, 0.28);
+  color: var(--color-danger);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* ─── Student Home action grid ──────────────────────────────────────────── */
+
+.student-home-hero {
+  display: grid;
+  gap: 6px;
+  padding: 8px 0 16px;
+}
+
+.student-home-greeting {
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-brand);
+}
+
+.student-home-hero h1 {
+  margin: 0;
+  font-size: clamp(2rem, 10vw, 3rem);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+}
+
+.student-home-hero p {
+  color: var(--color-muted);
+  font-size: 0.9rem;
+  margin: 6px 0 0;
+}
+
+.student-action-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.student-action-card {
+  display: grid;
+  gap: 28px;
+  padding: 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  background: var(--color-surface);
+  text-decoration: none;
+  color: var(--color-text);
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease, transform 0.15s ease;
+  min-height: 140px;
+  align-content: space-between;
+}
+
+.student-action-card:hover {
+  border-color: var(--color-brand);
+  background: var(--color-surface-muted);
+  transform: translateY(-2px);
+}
+
+.student-action-card.primary {
+  grid-column: 1 / -1;
+  min-height: 120px;
+  background: var(--color-brand);
+  border-color: var(--color-brand);
+  color: #0a0a0a;
+}
+
+.student-action-card.primary:hover {
+  opacity: 0.92;
+  background: var(--color-brand);
+}
+
+.student-action-card__icon {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 1.3rem;
+}
+
+.student-action-card.primary .student-action-card__icon {
+  background: rgba(0, 0, 0, 0.12);
+}
+
+.student-action-card__label {
+  display: grid;
+  gap: 2px;
+}
+
+.student-action-card__label strong {
+  font-size: 0.95rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.student-action-card__label span {
+  font-size: 0.75rem;
+  opacity: 0.6;
+}
+
+.student-action-card.primary .student-action-card__label strong {
+  font-size: 1.1rem;
+}
+
 
 .report-note {
   padding: var(--space-4);

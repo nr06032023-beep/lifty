@@ -19,11 +19,17 @@ export function StudentPortalLayout(): React.ReactElement {
     <div className="student-portal-shell">
       <header className="student-portal-header">
         <div className="brand-mark">
-          <span className="material-symbols-outlined">fitness_center</span>
+          <span className="material-symbols-outlined">exercise</span>
           <strong>Lifty</strong>
         </div>
         {auth.status === "authenticated" ? (
-          <button className="icon-button" type="button" onClick={() => void auth.logout()}>
+          <button
+            className="icon-button"
+            style={{ color: "var(--color-muted)" }}
+            title="Cerrar sesión"
+            type="button"
+            onClick={() => void auth.logout()}
+          >
             <span className="material-symbols-outlined">logout</span>
           </button>
         ) : null}

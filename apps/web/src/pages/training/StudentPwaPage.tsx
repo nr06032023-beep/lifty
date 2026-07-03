@@ -2,60 +2,76 @@ import { Link } from "react-router-dom";
 
 import { useStudentAuth } from "../../features/student/StudentAuthProvider";
 
+const ACTIONS: Array<{
+  to: string;
+  icon: string;
+  label: string;
+  description: string;
+  primary?: boolean;
+}> = [
+  {
+    to: "/student/today",
+    icon: "play_arrow",
+    label: "Rutina del día",
+    description: "Comenzar entrenamiento",
+    primary: true
+  },
+  {
+    to: "/student/history",
+    icon: "history",
+    label: "Historial",
+    description: "Sesiones pasadas"
+  },
+  {
+    to: "/student/progress",
+    icon: "trending_up",
+    label: "Progreso",
+    description: "Peso y evolución"
+  },
+  {
+    to: "/student/goals",
+    icon: "flag",
+    label: "Objetivos",
+    description: "Metas y mensajes"
+  }
+];
+
+
 export function StudentPwaPage(): React.ReactElement {
   const { student } = useStudentAuth();
 
-  return (
-    <section className="student-portal-page student-home">
-      <div className="mobile-hero-grid">
-        <div className="surface-hero">
-          <p className="section-kicker">Perfil de alumno</p>
-          <div>
-            <h1>{student ? `${student.firstName} ${student.lastName}` : "Alumno"}</h1>
-            <p className="section-copy">
-              Accesos mobile-first a rutina, progreso, historial y comunicacion.
-            </p>
-          </div>
-          <div className="action-row">
-            <Link className="button-link" to="/student/today">
-              <span className="material-symbols-outlined">play_arrow</span>
-              Empezar rutina
-            </Link>
-            <Link className="button-link secondary" to="/student/progress">
-              Ver progreso
-            </Link>
-          </div>
-        </div>
+  const greeting = (() => {
+    const hour = new Date().getHours();
+    if (hour < 13) return "Buenos días";
+    if (hour < 20) return "Buenas tardes";
+    return "Buenas noches";
+  })();
 
-        <section className="glass-panel">
-          <div className="panel-header">
-            <h2>Datos del alumno</h2>
-          </div>
-          <p className="muted">
-            Tu rutina, progreso e historial se cargan con la cuenta del alumno autenticado.
-          </p>
-        </section>
+  return (
+    <section className="student-portal-page">
+      <div className="student-home-hero">
+        <p className="student-home-greeting">{greeting} 👋</p>
+        <h1>{student ? `${student.firstName} ${student.lastName}` : "Bienvenido"}</h1>
+        <p>¿Listo para entrenar? Tu rutina te está esperando.</p>
       </div>
 
-      <section className="glass-panel">
-        <div className="panel-header">
-          <h2>Accesos</h2>
-        </div>
-        <div className="stack">
-          <Link className="card" to="/student/today">
-            Rutina del dia
+      <div className="student-action-grid">
+        {ACTIONS.map((action) => (
+          <Link
+            className={`student-action-card${action.primary ? " primary" : ""}`}
+            key={action.to}
+            to={action.to}
+          >
+            <div className="student-action-card__icon">
+              <span className="material-symbols-outlined">{action.icon}</span>
+            </div>
+            <div className="student-action-card__label">
+              <strong>{action.label}</strong>
+              <span>{action.description}</span>
+            </div>
           </Link>
-          <Link className="card" to="/student/history">
-            Historial
-          </Link>
-          <Link className="card" to="/student/progress">
-            Progreso
-          </Link>
-          <Link className="card" to="/student/goals">
-            Objetivos y comentarios
-          </Link>
-        </div>
-      </section>
+        ))}
+      </div>
     </section>
   );
 }
