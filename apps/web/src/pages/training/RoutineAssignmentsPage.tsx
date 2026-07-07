@@ -5,7 +5,8 @@ import { Table } from "../../shared/components/Table";
 import { getFormString } from "../../shared/forms/form-data";
 import { apiClient } from "../../shared/http/http-client";
 import { useCurrentOrganization } from "../operations/use-current-organization";
-import type { Assignment } from "./training-types";
+import type { Assignment, PagedResult } from "./training-types";
+import { unwrapPaged } from "./training-types";
 
 export function RoutineAssignmentsPage(): React.ReactElement {
   const organization = useCurrentOrganization();
@@ -13,8 +14,10 @@ export function RoutineAssignmentsPage(): React.ReactElement {
   useEffect(() => {
     if (organization)
       void apiClient
-        .get<Assignment[]>(`/training/assignments?organizationId=${organization.id}`)
-        .then(setItems);
+        .get<Assignment[] | PagedResult<Assignment>>(
+          `/training/assignments?organizationId=${organization.id}`
+        )
+        .then((response) => setItems(unwrapPaged(response)));
   }, [organization]);
   async function assign(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();

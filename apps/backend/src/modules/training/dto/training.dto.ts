@@ -1,4 +1,13 @@
-import { IsEnum, IsInt, IsISO8601, IsNumber, IsOptional, IsString, Min } from "class-validator";
+import {
+  IsBoolean,
+  IsEnum,
+  IsInt,
+  IsISO8601,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Min
+} from "class-validator";
 
 export enum ExerciseScopeDto {
   GLOBAL = "GLOBAL",
@@ -23,6 +32,7 @@ export class CreateExerciseDto {
   @IsEnum(ExerciseScopeDto) scope!: ExerciseScopeDto;
   @IsString() name!: string;
   @IsString() muscleGroup!: string;
+  @IsOptional() @IsString() secondaryMuscles?: string;
   @IsString() category!: string;
   @IsOptional() @IsString() tags?: string;
   @IsOptional() @IsString() description?: string;
@@ -34,16 +44,50 @@ export class CreateExerciseDto {
   @IsOptional() @IsString() videoUrl?: string;
 }
 
+export class UpdateExerciseDto {
+  @IsOptional() @IsString() name?: string;
+  @IsOptional() @IsString() muscleGroup?: string;
+  @IsOptional() @IsString() secondaryMuscles?: string;
+  @IsOptional() @IsString() category?: string;
+  @IsOptional() @IsString() tags?: string;
+  @IsOptional() @IsString() description?: string;
+  @IsOptional() @IsString() tips?: string;
+  @IsOptional() @IsString() commonMistakes?: string;
+  @IsOptional() @IsString() equipment?: string;
+  @IsOptional() @IsEnum(DifficultyLevelDto) difficulty?: DifficultyLevelDto;
+  @IsOptional() @IsString() imageUrl?: string;
+  @IsOptional() @IsString() videoUrl?: string;
+}
+
 export class CreateRoutineDto {
-  @IsString() organizationId!: string;
+  @IsOptional() @IsString() organizationId?: string;
+  @IsOptional() @IsBoolean() isTemplate?: boolean;
   @IsOptional() @IsString() trainerId?: string;
   @IsString() name!: string;
   @IsOptional() @IsString() description?: string;
 }
 
+export class CloneRoutineFromTemplateDto {
+  @IsString() templateId!: string;
+  @IsString() organizationId!: string;
+  @IsOptional() @IsString() trainerId?: string;
+}
+
 export class AddRoutineExerciseDto {
   @IsString() exerciseId!: string;
-  @IsInt() @Min(1) order!: number;
+  @IsOptional() @IsInt() @Min(1) order?: number;
+  @IsOptional() @IsString() blockType?: string;
+  @IsOptional() @IsInt() sets?: number;
+  @IsOptional() @IsString() reps?: string;
+  @IsOptional() @IsInt() timeSeconds?: number;
+  @IsOptional() @IsString() suggestedWeight?: string;
+  @IsOptional() @IsInt() restSeconds?: number;
+  @IsOptional() @IsString() tempo?: string;
+  @IsOptional() @IsString() notes?: string;
+}
+
+export class UpdateRoutineExerciseDto {
+  @IsOptional() @IsInt() @Min(1) order?: number;
   @IsOptional() @IsString() blockType?: string;
   @IsOptional() @IsInt() sets?: number;
   @IsOptional() @IsString() reps?: string;

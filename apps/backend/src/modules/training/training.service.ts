@@ -8,12 +8,15 @@ import type {
   AddWorkoutSetDto,
   AssignRoutineDto,
   BodyMetricDto,
+  CloneRoutineFromTemplateDto,
   CreateExerciseDto,
   CreateRoutineDto,
   CreateWorkoutDto,
   FitnessGoalDto,
   ProgressPhotoDto,
-  TrainingCommentDto
+  TrainingCommentDto,
+  UpdateExerciseDto,
+  UpdateRoutineExerciseDto
 } from "./dto/training.dto.js";
 import { ExerciseScopeDto } from "./dto/training.dto.js";
 
@@ -33,6 +36,116 @@ function parsePage(
   return { skip: (p - 1) * l, take: l, page: p, limit: l };
 }
 
+// ─── Comparativa de progreso por periodo (elegido por el alumno) ───────────
+
+type SessionWithSets = Prisma.WorkoutSessionGetPayload<{ include: { sets: true } }>;
+
+type PeriodSummary = {
+  workouts: number;
+  totalVolume: number;
+  setsLogged: number;
+  totalMinutes: number;
+  avgWeight: number;
+  maxWeight: number;
+};
+
+type PeriodRange = { start: Date; end: Date };
+
+type ResolvedPeriod = {
+  current: PeriodRange;
+  previous: PeriodRange;
+};
+
+function startOfDay(date: Date): Date {
+  const result = new Date(date);
+  result.setHours(0, 0, 0, 0);
+  return result;
+}
+
+function endOfDay(date: Date): Date {
+  const result = new Date(date);
+  result.setHours(23, 59, 59, 999);
+  return result;
+}
+
+/**
+ * Resuelve el periodo actual y el periodo anterior (misma duracion, inmediatamente
+ * antes) a partir de lo que pida el alumno:
+ * - Rango personalizado (rangeStart/rangeEnd): se usa tal cual.
+ * - Cantidad de dias (periodDays, ej. 7/14/30/90): los ultimos N dias hasta ahora.
+ * - Por defecto: ultimos 7 dias, para mantener compatibilidad con clientes viejos.
+ */
+function resolvePeriod(
+  periodDays?: string,
+  rangeStart?: string,
+  rangeEnd?: string
+): ResolvedPeriod {
+  const now = new Date();
+  let currentStart: Date;
+  let currentEnd: Date;
+
+  const parsedStart = rangeStart ? new Date(rangeStart) : null;
+  const parsedEnd = rangeEnd ? new Date(rangeEnd) : null;
+
+  if (
+    parsedStart &&
+    !Number.isNaN(parsedStart.getTime()) &&
+    parsedEnd &&
+    !Number.isNaN(parsedEnd.getTime())
+  ) {
+    currentStart = startOfDay(parsedStart);
+    currentEnd = endOfDay(parsedEnd);
+  } else {
+    const days = Math.min(365, Math.max(1, parseInt(periodDays ?? "7", 10) || 7));
+    currentEnd = now;
+    currentStart = new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
+  }
+
+  // Nunca comparar con datos "futuros" si el alumno eligio un rango raro.
+  if (currentEnd < currentStart) {
+    [currentStart, currentEnd] = [currentEnd, currentStart];
+  }
+
+  const durationMs = currentEnd.getTime() - currentStart.getTime();
+  const previousEnd = currentStart;
+  const previousStart = new Date(currentStart.getTime() - durationMs);
+
+  return {
+    current: { start: currentStart, end: currentEnd },
+    previous: { start: previousStart, end: previousEnd }
+  };
+}
+
+/** Resume entrenamientos completados dentro de [start, end). */
+function summarizePeriod(sessions: SessionWithSets[], range: PeriodRange): PeriodSummary {
+  const inRange = sessions.filter(
+    (session) => session.startedAt >= range.start && session.startedAt <= range.end
+  );
+
+  const allSets = inRange.flatMap((session) => session.sets);
+  const weightedSets = allSets.filter((set) => set.weight != null && set.weight > 0);
+
+  const totalVolume = allSets.reduce((sum, set) => sum + (set.weight ?? 0) * (set.reps ?? 0), 0);
+  const totalMinutes = inRange.reduce((sum, session) => {
+    if (!session.completedAt) return sum;
+    const minutes = (session.completedAt.getTime() - session.startedAt.getTime()) / 60000;
+    return sum + Math.max(0, minutes);
+  }, 0);
+  const avgWeight = weightedSets.length
+    ? weightedSets.reduce((sum, set) => sum + (set.weight ?? 0), 0) / weightedSets.length
+    : 0;
+  const maxWeight = weightedSets.reduce((max, set) => Math.max(max, set.weight ?? 0), 0);
+
+  return {
+    workouts: inRange.length,
+    totalVolume: Math.round(totalVolume),
+    setsLogged: allSets.length,
+    totalMinutes: Math.round(totalMinutes),
+    avgWeight: Math.round(avgWeight * 10) / 10,
+    maxWeight
+  };
+}
+
 @Injectable()
 export class TrainingService {
   constructor(
@@ -50,6 +163,7 @@ export class TrainingService {
         scope: input.scope,
         name: input.name,
         muscleGroup: input.muscleGroup,
+        secondaryMuscles: input.secondaryMuscles ?? null,
         category: input.category,
         tags: input.tags ?? null,
         description: input.description ?? null,
@@ -94,10 +208,40 @@ export class TrainingService {
     });
   }
 
+  async updateExercise(id: string, input: UpdateExerciseDto) {
+    const data: Prisma.ExerciseUpdateInput = {};
+
+    if (input.name !== undefined) data.name = input.name;
+    if (input.muscleGroup !== undefined) data.muscleGroup = input.muscleGroup;
+    if (input.secondaryMuscles !== undefined) data.secondaryMuscles = input.secondaryMuscles;
+    if (input.category !== undefined) data.category = input.category;
+    if (input.tags !== undefined) data.tags = input.tags;
+    if (input.description !== undefined) data.description = input.description;
+    if (input.tips !== undefined) data.tips = input.tips;
+    if (input.commonMistakes !== undefined) data.commonMistakes = input.commonMistakes;
+    if (input.equipment !== undefined) data.equipment = input.equipment;
+    if (input.difficulty !== undefined) data.difficulty = input.difficulty;
+    if (input.imageUrl !== undefined) data.imageUrl = input.imageUrl;
+    if (input.videoUrl !== undefined) data.videoUrl = input.videoUrl;
+
+    const exercise = await this.prisma.exercise.update({
+      where: { id },
+      data
+    });
+    await this.audit.record({
+      organizationId: exercise.organizationId,
+      action: "exercise.updated",
+      entityType: "Exercise",
+      entityId: exercise.id
+    });
+    return exercise;
+  }
+
   async createRoutine(input: CreateRoutineDto) {
     const routine = await this.prisma.routine.create({
       data: {
-        organizationId: input.organizationId,
+        organizationId: input.organizationId ?? null,
+        isTemplate: input.isTemplate ?? false,
         trainerId: input.trainerId ?? null,
         name: input.name,
         description: input.description ?? null,
@@ -111,6 +255,81 @@ export class TrainingService {
       entityType: "Routine",
       entityId: routine.id
     });
+    return routine;
+  }
+
+  async listRoutineTemplates(): Promise<
+    Array<
+      Prisma.RoutineGetPayload<{
+        include: { versions: { include: { exercises: { include: { exercise: true } } } } };
+      }>
+    >
+  > {
+    return this.prisma.routine.findMany({
+      where: { isTemplate: true, archivedAt: null },
+      include: {
+        versions: {
+          orderBy: { version: "desc" },
+          take: 1,
+          include: { exercises: { include: { exercise: true }, orderBy: { order: "asc" } } }
+        }
+      },
+      orderBy: { name: "asc" }
+    });
+  }
+
+  async cloneRoutineFromTemplate(input: CloneRoutineFromTemplateDto) {
+    const template = await this.prisma.routine.findFirst({
+      where: { id: input.templateId, isTemplate: true },
+      include: {
+        versions: {
+          orderBy: { version: "desc" },
+          take: 1,
+          include: { exercises: { orderBy: { order: "asc" } } }
+        }
+      }
+    });
+    const templateVersion = template?.versions.at(0);
+    if (!template || !templateVersion) throw new NotFoundException("Template was not found.");
+
+    const routine = await this.prisma.routine.create({
+      data: {
+        organizationId: input.organizationId,
+        isTemplate: false,
+        trainerId: input.trainerId ?? null,
+        name: template.name,
+        description: template.description,
+        versions: {
+          create: {
+            version: 1,
+            notes: `Basada en la plantilla "${template.name}".`,
+            exercises: {
+              create: templateVersion.exercises.map((item) => ({
+                exerciseId: item.exerciseId,
+                order: item.order,
+                blockType: item.blockType,
+                sets: item.sets,
+                reps: item.reps,
+                timeSeconds: item.timeSeconds,
+                suggestedWeight: item.suggestedWeight,
+                restSeconds: item.restSeconds,
+                tempo: item.tempo,
+                notes: item.notes
+              }))
+            }
+          }
+        }
+      },
+      include: { versions: { include: { exercises: { include: { exercise: true } } } } }
+    });
+
+    await this.audit.record({
+      organizationId: routine.organizationId,
+      action: "routine.created_from_template",
+      entityType: "Routine",
+      entityId: routine.id
+    });
+
     return routine;
   }
 
@@ -135,11 +354,13 @@ export class TrainingService {
   }
 
   async addRoutineExercise(routineVersionId: string, input: AddRoutineExerciseDto) {
+    const order = input.order ?? (await this.nextRoutineExerciseOrder(routineVersionId));
+
     return this.prisma.routineExercise.create({
       data: {
         routineVersionId,
         exerciseId: input.exerciseId,
-        order: input.order,
+        order,
         blockType: input.blockType ?? null,
         sets: input.sets ?? null,
         reps: input.reps ?? null,
@@ -148,8 +369,49 @@ export class TrainingService {
         restSeconds: input.restSeconds ?? null,
         tempo: input.tempo ?? null,
         notes: input.notes ?? null
-      }
+      },
+      include: { exercise: true }
     });
+  }
+
+  private async nextRoutineExerciseOrder(routineVersionId: string): Promise<number> {
+    const last = await this.prisma.routineExercise.findFirst({
+      where: { routineVersionId },
+      orderBy: { order: "desc" },
+      select: { order: true }
+    });
+    return (last?.order ?? 0) + 1;
+  }
+
+  async updateRoutineExercise(id: string, input: UpdateRoutineExerciseDto) {
+    const existing = await this.prisma.routineExercise.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException("Routine exercise was not found.");
+
+    const data: Prisma.RoutineExerciseUpdateInput = {};
+
+    if (input.order !== undefined) data.order = input.order;
+    if (input.blockType !== undefined) data.blockType = input.blockType;
+    if (input.sets !== undefined) data.sets = input.sets;
+    if (input.reps !== undefined) data.reps = input.reps;
+    if (input.timeSeconds !== undefined) data.timeSeconds = input.timeSeconds;
+    if (input.suggestedWeight !== undefined) data.suggestedWeight = input.suggestedWeight;
+    if (input.restSeconds !== undefined) data.restSeconds = input.restSeconds;
+    if (input.tempo !== undefined) data.tempo = input.tempo;
+    if (input.notes !== undefined) data.notes = input.notes;
+
+    return this.prisma.routineExercise.update({
+      where: { id },
+      data,
+      include: { exercise: true }
+    });
+  }
+
+  async removeRoutineExercise(id: string): Promise<{ success: true }> {
+    const existing = await this.prisma.routineExercise.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException("Routine exercise was not found.");
+
+    await this.prisma.routineExercise.delete({ where: { id } });
+    return { success: true };
   }
 
   async getRoutineVersion(id: string) {
@@ -180,12 +442,7 @@ export class TrainingService {
     });
   }
 
-  async listAssignments(
-    organizationId: string,
-    studentId?: string,
-    page?: string,
-    limit?: string
-  ) {
+  async listAssignments(organizationId: string, studentId?: string, page?: string, limit?: string) {
     const { skip, take, page: p, limit: l } = parsePage(page, limit);
     const where: Prisma.RoutineAssignmentWhereInput = { organizationId };
     if (studentId) where.studentId = studentId;
@@ -237,12 +494,7 @@ export class TrainingService {
     });
   }
 
-  async listWorkouts(
-    organizationId: string,
-    studentId?: string,
-    page?: string,
-    limit?: string
-  ) {
+  async listWorkouts(organizationId: string, studentId?: string, page?: string, limit?: string) {
     const { skip, take, page: p, limit: l } = parsePage(page, limit);
     const where: Prisma.WorkoutSessionWhereInput = { organizationId };
     if (studentId) where.studentId = studentId;
@@ -281,8 +533,16 @@ export class TrainingService {
     });
   }
 
-  async getProgress(organizationId: string, studentId: string) {
-    const [workouts, metrics, photos, sets] = await Promise.all([
+  async getProgress(
+    organizationId: string,
+    studentId: string,
+    periodDays?: string,
+    rangeStart?: string,
+    rangeEnd?: string
+  ) {
+    const period = resolvePeriod(periodDays, rangeStart, rangeEnd);
+
+    const [workouts, metrics, photos, sets, periodSessions] = await Promise.all([
       this.prisma.workoutSession.count({
         where: { organizationId, studentId, status: "COMPLETED" }
       }),
@@ -297,15 +557,37 @@ export class TrainingService {
       this.prisma.workoutSet.findMany({
         where: { workoutSession: { organizationId, studentId } },
         include: { exercise: true }
+      }),
+      this.prisma.workoutSession.findMany({
+        where: {
+          organizationId,
+          studentId,
+          status: "COMPLETED",
+          startedAt: { gte: period.previous.start }
+        },
+        include: { sets: true }
       })
     ]);
     const volume = sets.reduce((sum, set) => sum + (set.weight ?? 0) * (set.reps ?? 0), 0);
+
     return {
       completedWorkouts: workouts,
       metrics,
       photos,
       totalVolume: volume,
-      setsLogged: sets.length
+      setsLogged: sets.length,
+      periodComparison: {
+        current: {
+          start: period.current.start,
+          end: period.current.end,
+          ...summarizePeriod(periodSessions, period.current)
+        },
+        previous: {
+          start: period.previous.start,
+          end: period.previous.end,
+          ...summarizePeriod(periodSessions, period.previous)
+        }
+      }
     };
   }
 
@@ -322,12 +604,7 @@ export class TrainingService {
     });
   }
 
-  async listGoals(
-    organizationId: string,
-    studentId?: string,
-    page?: string,
-    limit?: string
-  ) {
+  async listGoals(organizationId: string, studentId?: string, page?: string, limit?: string) {
     const { skip, take, page: p, limit: l } = parsePage(page, limit);
     const where: Prisma.FitnessGoalWhereInput = { organizationId };
     if (studentId) where.studentId = studentId;
@@ -358,12 +635,7 @@ export class TrainingService {
     });
   }
 
-  async listComments(
-    organizationId: string,
-    studentId?: string,
-    page?: string,
-    limit?: string
-  ) {
+  async listComments(organizationId: string, studentId?: string, page?: string, limit?: string) {
     const { skip, take, page: p, limit: l } = parsePage(page, limit);
     const where: Prisma.TrainingCommentWhereInput = { organizationId };
     if (studentId) where.studentId = studentId;

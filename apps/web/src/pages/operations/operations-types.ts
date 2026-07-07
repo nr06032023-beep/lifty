@@ -42,3 +42,14 @@ export type NotificationItem = {
   message: string;
   status: string;
 };
+
+export type PagedResult<T> = {
+  data: T[];
+  total: number;
+  page: number;
+  limit: number;
+};
+
+export function unwrapPaged<T>(response: T[] | PagedResult<T>): T[] {
+  return Array.isArray(response) ? response : response.data;
+}

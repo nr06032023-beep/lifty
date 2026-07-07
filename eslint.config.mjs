@@ -23,7 +23,9 @@ export default tseslint.config(
   {
     languageOptions: {
       parserOptions: {
-        projectService: true,
+        projectService: {
+          allowDefaultProject: ["tools/*.mjs"]
+        },
         tsconfigRootDir: import.meta.dirname
       },
       globals: {

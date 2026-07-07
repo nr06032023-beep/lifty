@@ -35,14 +35,23 @@ export class AppModule implements NestModule {
         { path: "core/auth/recover-password", method: RequestMethod.POST },
         { path: "core/auth/change-password", method: RequestMethod.POST },
         { path: "core/auth/verify-email", method: RequestMethod.POST },
+        { path: "v1/core/auth/login", method: RequestMethod.POST },
+        { path: "v1/core/auth/student-login", method: RequestMethod.POST },
+        { path: "v1/core/auth/refresh", method: RequestMethod.POST },
+        { path: "v1/core/auth/recover-password", method: RequestMethod.POST },
+        { path: "v1/core/auth/change-password", method: RequestMethod.POST },
+        { path: "v1/core/auth/verify-email", method: RequestMethod.POST },
         // Registro inicial sin sesión
         { path: "core/users", method: RequestMethod.POST },
         { path: "core/organizations", method: RequestMethod.POST },
         { path: "core/organizations/:organizationId/memberships", method: RequestMethod.POST },
+        { path: "v1/core/users", method: RequestMethod.POST },
+        { path: "v1/core/organizations", method: RequestMethod.POST },
+        { path: "v1/core/organizations/:organizationId/memberships", method: RequestMethod.POST },
         // Formulario de contacto comercial (landing page pública)
-        { path: "launch/commercial-contacts", method: RequestMethod.POST }
+        { path: "launch/commercial-contacts", method: RequestMethod.POST },
+        { path: "v1/launch/commercial-contacts", method: RequestMethod.POST }
       )
       .forRoutes("*");
   }
 }
-

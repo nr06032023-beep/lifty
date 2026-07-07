@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 
 import { useStudentAuth } from "../../features/student/StudentAuthProvider";
 import { Card } from "../../shared/components/Card";
 import { Input } from "../../shared/components/Input";
+import { Select } from "../../shared/components/Select";
 import { getFormString } from "../../shared/forms/form-data";
 import { studentApiClient } from "../../shared/http/http-client";
 
@@ -14,31 +15,137 @@ type BodyMetric = {
   recordedAt: string;
 };
 
+type PeriodSummary = {
+  start: string;
+  end: string;
+  workouts: number;
+  totalVolume: number;
+  setsLogged: number;
+  totalMinutes: number;
+  avgWeight: number;
+  maxWeight: number;
+};
+
+type PeriodComparison = {
+  current: PeriodSummary;
+  previous: PeriodSummary;
+};
+
 type Progress = {
   completedWorkouts: number;
   totalVolume: number;
   setsLogged: number;
   metrics: BodyMetric[];
+  periodComparison?: PeriodComparison;
 };
+
+type Trend = { direction: "up" | "down" | "flat"; label: string };
+
+const PERIOD_PRESETS = [
+  { label: "Ultimos 7 dias", value: "7" },
+  { label: "Ultimos 14 dias", value: "14" },
+  { label: "Ultimos 30 dias", value: "30" },
+  { label: "Ultimos 90 dias", value: "90" },
+  { label: "Rango personalizado", value: "custom" }
+];
+
+function todayIso(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function daysAgoIso(days: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() - days);
+  return date.toISOString().slice(0, 10);
+}
+
+function formatRange(start: string, end: string): string {
+  const startLabel = new Date(start).toLocaleDateString("es-AR", {
+    day: "numeric",
+    month: "short"
+  });
+  const endLabel = new Date(end).toLocaleDateString("es-AR", { day: "numeric", month: "short" });
+  return `${startLabel} - ${endLabel}`;
+}
+
+/** Compara conteos (entrenamientos, series) en terminos absolutos: "+2 vs. periodo anterior". */
+function describeCountTrend(current: number, previous: number, noun: string): Trend {
+  const diff = current - previous;
+  if (diff === 0) {
+    return { direction: "flat", label: "Igual que el periodo anterior" };
+  }
+  const direction = diff > 0 ? "up" : "down";
+  const amount = Math.abs(diff);
+  const nounLabel = amount === 1 ? noun : `${noun}s`;
+  return {
+    direction,
+    label: `${diff > 0 ? "+" : "-"}${amount} ${nounLabel} vs. periodo anterior`
+  };
+}
+
+/** Compara magnitudes (peso, minutos, volumen) en terminos porcentuales cuando es posible. */
+function describeMagnitudeTrend(current: number, previous: number): Trend {
+  const diff = current - previous;
+  if (Math.round(diff) === 0) {
+    return { direction: "flat", label: "Igual que el periodo anterior" };
+  }
+  const direction = diff > 0 ? "up" : "down";
+  if (previous <= 0) {
+    return { direction, label: "Sin datos en el periodo anterior" };
+  }
+  const pct = Math.round((diff / previous) * 100);
+  return {
+    direction,
+    label: `${pct > 0 ? "+" : ""}${pct}% vs. periodo anterior`
+  };
+}
+
+function TrendBadge({ trend }: { trend: Trend }): React.ReactElement {
+  const icon =
+    trend.direction === "up"
+      ? "trending_up"
+      : trend.direction === "down"
+        ? "trending_down"
+        : "trending_flat";
+  return (
+    <span className={`trend-line trend-${trend.direction}`}>
+      <span className="material-symbols-outlined">{icon}</span>
+      {trend.label}
+    </span>
+  );
+}
 
 export function TrainingProgressPage(): React.ReactElement {
   const { student } = useStudentAuth();
   const [progress, setProgress] = useState<Progress | null>(null);
+  const [preset, setPreset] = useState("7");
+  const [customStart, setCustomStart] = useState(daysAgoIso(7));
+  const [customEnd, setCustomEnd] = useState(todayIso());
+
+  const isCustom = preset === "custom";
+
+  const query = useMemo(() => {
+    if (isCustom) {
+      if (!customStart || !customEnd) return null;
+      return `rangeStart=${customStart}&rangeEnd=${customEnd}`;
+    }
+    return `periodDays=${preset}`;
+  }, [isCustom, preset, customStart, customEnd]);
 
   useEffect(() => {
-    if (!student) return;
+    if (!student || !query) return;
 
     void studentApiClient
       .get<Progress>(
-        `/training/progress?organizationId=${student.organizationId}&studentId=${student.id}`
+        `/training/progress?organizationId=${student.organizationId}&studentId=${student.id}&${query}`
       )
       .then(setProgress)
       .catch(() => setProgress(null));
-  }, [student]);
+  }, [student, query]);
 
   async function addMetric(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
-    if (!student) return;
+    if (!student || !query) return;
 
     const form = new FormData(event.currentTarget);
     const bodyWeight = getFormString(form, "bodyWeight");
@@ -51,7 +158,7 @@ export function TrainingProgressPage(): React.ReactElement {
     });
 
     const updated = await studentApiClient.get<Progress>(
-      `/training/progress?organizationId=${student.organizationId}&studentId=${student.id}`
+      `/training/progress?organizationId=${student.organizationId}&studentId=${student.id}&${query}`
     );
     setProgress(updated);
     event.currentTarget.reset();
@@ -79,6 +186,101 @@ export function TrainingProgressPage(): React.ReactElement {
           <strong>{progress?.setsLogged ?? 0}</strong>
         </Card>
       </div>
+
+      <section className="glass-panel">
+        <div className="panel-header">
+          <h2>Comparar periodo</h2>
+          <span className="chip active">Elegi que comparar</span>
+        </div>
+        <div className="form-grid">
+          <Select
+            label="Periodo"
+            value={preset}
+            onChange={(event) => setPreset(event.target.value)}
+            options={PERIOD_PRESETS}
+          />
+          {isCustom ? (
+            <>
+              <Input
+                label="Desde"
+                type="date"
+                value={customStart}
+                max={customEnd}
+                onChange={(event) => setCustomStart(event.target.value)}
+              />
+              <Input
+                label="Hasta"
+                type="date"
+                value={customEnd}
+                min={customStart}
+                max={todayIso()}
+                onChange={(event) => setCustomEnd(event.target.value)}
+              />
+            </>
+          ) : null}
+        </div>
+
+        {progress?.periodComparison ? (
+          <>
+            <p className="muted">
+              {formatRange(
+                progress.periodComparison.current.start,
+                progress.periodComparison.current.end
+              )}{" "}
+              vs.{" "}
+              {formatRange(
+                progress.periodComparison.previous.start,
+                progress.periodComparison.previous.end
+              )}
+            </p>
+            <div className="metric-grid">
+              <Card>
+                <span>Entrenamientos</span>
+                <strong>{progress.periodComparison.current.workouts}</strong>
+                <TrendBadge
+                  trend={describeCountTrend(
+                    progress.periodComparison.current.workouts,
+                    progress.periodComparison.previous.workouts,
+                    "entrenamiento"
+                  )}
+                />
+              </Card>
+              <Card>
+                <span>Minutos entrenados</span>
+                <strong>{progress.periodComparison.current.totalMinutes}</strong>
+                <TrendBadge
+                  trend={describeMagnitudeTrend(
+                    progress.periodComparison.current.totalMinutes,
+                    progress.periodComparison.previous.totalMinutes
+                  )}
+                />
+              </Card>
+              <Card>
+                <span>Peso promedio por serie</span>
+                <strong>{progress.periodComparison.current.avgWeight} kg</strong>
+                <TrendBadge
+                  trend={describeMagnitudeTrend(
+                    progress.periodComparison.current.avgWeight,
+                    progress.periodComparison.previous.avgWeight
+                  )}
+                />
+              </Card>
+              <Card>
+                <span>Volumen levantado</span>
+                <strong>{progress.periodComparison.current.totalVolume} kg</strong>
+                <TrendBadge
+                  trend={describeMagnitudeTrend(
+                    progress.periodComparison.current.totalVolume,
+                    progress.periodComparison.previous.totalVolume
+                  )}
+                />
+              </Card>
+            </div>
+          </>
+        ) : (
+          <p className="muted">Elegi un rango de fechas valido para ver la comparativa.</p>
+        )}
+      </section>
 
       <section className="glass-panel">
         <div className="panel-header">

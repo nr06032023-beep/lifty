@@ -560,6 +560,7 @@ model Exercise {
   scope            ExerciseScope   @default(GLOBAL)
   name             String
   muscleGroup      String
+  secondaryMuscles String?
   category         String
   tags             String?
   description      String?
@@ -586,7 +587,8 @@ model Exercise {
 
 model Routine {
   id             String        @id @default(cuid())
-  organizationId String
+  organizationId String?
+  isTemplate     Boolean       @default(false)
   trainerId      String?
   name           String
   description    String?
@@ -596,13 +598,14 @@ model Routine {
   updatedAt      DateTime      @updatedAt
   archivedAt     DateTime?
 
-  organization Organization @relation(fields: [organizationId], references: [id])
+  organization Organization? @relation(fields: [organizationId], references: [id])
   trainer      Trainer?     @relation(fields: [trainerId], references: [id])
   versions     RoutineVersion[]
   assignments  RoutineAssignment[]
 
   @@index([organizationId])
   @@index([trainerId])
+  @@index([isTemplate])
 }
 
 model RoutineVersion {

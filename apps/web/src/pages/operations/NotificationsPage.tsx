@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { Badge } from "../../shared/components/Badge";
 import { Table } from "../../shared/components/Table";
 import { apiClient } from "../../shared/http/http-client";
-import type { NotificationItem } from "./operations-types";
+import type { NotificationItem, PagedResult } from "./operations-types";
+import { unwrapPaged } from "./operations-types";
 import { useCurrentOrganization } from "./use-current-organization";
 
 export function NotificationsPage(): React.ReactElement {
@@ -12,8 +13,10 @@ export function NotificationsPage(): React.ReactElement {
   useEffect(() => {
     if (organization)
       void apiClient
-        .get<NotificationItem[]>(`/operations/notifications?organizationId=${organization.id}`)
-        .then(setItems);
+        .get<PagedResult<NotificationItem> | NotificationItem[]>(
+          `/operations/notifications?organizationId=${organization.id}&limit=200`
+        )
+        .then((response) => setItems(unwrapPaged(response)));
   }, [organization]);
   return (
     <section className="page-surface">

@@ -156,7 +156,11 @@ export class HttpClient {
         if (response.status >= 500) {
           throw new ServerError(response.status, body);
         }
-        throw new HttpError(response.status, `Request failed with status ${response.status}.`, body);
+        throw new HttpError(
+          response.status,
+          `Request failed with status ${response.status}.`,
+          body
+        );
     }
   }
 
@@ -209,6 +213,28 @@ function getApiBaseUrl(): string {
 }
 
 /**
+ * Limpia TODAS las claves de sesion (staff + alumno) en localStorage.
+ *
+ * Por que las dos: un alumno que entra por /login (login unico) termina con
+ * su sesion espejada en ambos juegos de claves ("lifty.*" y
+ * "lifty.student.*", ver StudentAuthProvider). El refresh token es de un
+ * solo uso: el backend revoca la sesion vieja al refrescar (ver
+ * AuthService.refresh). Si cada HttpClient solo borraba "su" mitad al fallar,
+ * la mitad que quedaba viva hacia que LoginPage redirigiera al usuario de
+ * vuelta a /student con tokens ya invalidos, generando un loop de reload
+ * (login -> /student -> 401 -> login -> ...). Limpiar todo en cualquiera de
+ * los dos casos corta el loop: el fallo termina en un logout real.
+ */
+function clearAllAuthStorage(): void {
+  window.localStorage.removeItem("lifty.accessToken");
+  window.localStorage.removeItem("lifty.refreshToken");
+  window.localStorage.removeItem("lifty.user");
+  window.localStorage.removeItem("lifty.student.accessToken");
+  window.localStorage.removeItem("lifty.student.refreshToken");
+  window.localStorage.removeItem("lifty.student.profile");
+}
+
+/**
  * Cliente HTTP principal para usuarios admin/owner/trainer.
  * Refresca el access token automáticamente al recibir un 401.
  * Si el refresh también falla, redirige al login.
@@ -222,9 +248,7 @@ export const apiClient = new HttpClient({
     window.localStorage.setItem("lifty.refreshToken", refreshToken);
   },
   onAuthFailure: () => {
-    window.localStorage.removeItem("lifty.accessToken");
-    window.localStorage.removeItem("lifty.refreshToken");
-    window.localStorage.removeItem("lifty.user");
+    clearAllAuthStorage();
     window.location.href = "/login";
   }
 });
@@ -242,9 +266,7 @@ export const studentApiClient = new HttpClient({
     window.localStorage.setItem("lifty.student.refreshToken", refreshToken);
   },
   onAuthFailure: () => {
-    window.localStorage.removeItem("lifty.student.accessToken");
-    window.localStorage.removeItem("lifty.student.refreshToken");
-    window.localStorage.removeItem("lifty.student.profile");
+    clearAllAuthStorage();
     window.location.href = "/login";
   }
 });

@@ -39,6 +39,7 @@ import { RoutineAssignmentsPage } from "../pages/training/RoutineAssignmentsPage
 import { RoutineBuilderPage } from "../pages/training/RoutineBuilderPage";
 import { StudentPwaPage } from "../pages/training/StudentPwaPage";
 import { StudentRequireAuth } from "../pages/training/StudentRequireAuth";
+import { TodayRoutinePage } from "../pages/training/TodayRoutinePage";
 import { TrainerPanelPage } from "../pages/training/TrainerPanelPage";
 import { TrainingProgressPage } from "../pages/training/TrainingProgressPage";
 import { WorkoutLogPage } from "../pages/training/WorkoutLogPage";
@@ -83,7 +84,7 @@ export const router = createBrowserRouter([
         path: "today",
         element: (
           <StudentRequireAuth>
-            <WorkoutLogPage />
+            <TodayRoutinePage />
           </StudentRequireAuth>
         )
       },

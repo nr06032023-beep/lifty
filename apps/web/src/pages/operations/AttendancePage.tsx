@@ -6,7 +6,8 @@ import { Select } from "../../shared/components/Select";
 import { Table } from "../../shared/components/Table";
 import { getFormString } from "../../shared/forms/form-data";
 import { apiClient } from "../../shared/http/http-client";
-import type { Attendance } from "./operations-types";
+import type { Attendance, PagedResult } from "./operations-types";
+import { unwrapPaged } from "./operations-types";
 import { useCurrentOrganization } from "./use-current-organization";
 
 export function AttendancePage(): React.ReactElement {
@@ -17,8 +18,10 @@ export function AttendancePage(): React.ReactElement {
     if (!organization) return;
 
     void apiClient
-      .get<Attendance[]>(`/operations/attendances?organizationId=${organization.id}`)
-      .then(setAttendances);
+      .get<PagedResult<Attendance> | Attendance[]>(
+        `/operations/attendances?organizationId=${organization.id}&limit=200`
+      )
+      .then((response) => setAttendances(unwrapPaged(response)));
   }, [organization]);
 
   const todayCount = useMemo(() => {

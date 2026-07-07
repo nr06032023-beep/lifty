@@ -6,6 +6,8 @@ import { Select } from "../../shared/components/Select";
 import { Table } from "../../shared/components/Table";
 import { getFormString } from "../../shared/forms/form-data";
 import { apiClient } from "../../shared/http/http-client";
+import type { PagedResult } from "./operations-types";
+import { unwrapPaged } from "./operations-types";
 import { useCurrentOrganization } from "./use-current-organization";
 
 type EventItem = { id: string; type: string; title: string; startsAt: string };
@@ -18,8 +20,10 @@ export function CalendarPage(): React.ReactElement {
     if (!organization) return;
 
     void apiClient
-      .get<EventItem[]>(`/operations/events?organizationId=${organization.id}`)
-      .then(setEvents);
+      .get<PagedResult<EventItem> | EventItem[]>(
+        `/operations/events?organizationId=${organization.id}&limit=200`
+      )
+      .then((response) => setEvents(unwrapPaged(response)));
   }, [organization]);
 
   const upcomingEvents = useMemo(

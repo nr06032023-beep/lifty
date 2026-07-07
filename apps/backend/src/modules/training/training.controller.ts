@@ -1,17 +1,32 @@
-import { Body, Controller, Get, Inject, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Inject,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards
+} from "@nestjs/common";
 
 import { OrganizationGuard } from "../core/auth/organization.guard.js";
+import { SuperAdminGuard } from "../core/auth/super-admin.guard.js";
 import type {
   AddRoutineExerciseDto,
   AddWorkoutSetDto,
   AssignRoutineDto,
   BodyMetricDto,
+  CloneRoutineFromTemplateDto,
   CreateExerciseDto,
   CreateRoutineDto,
   CreateWorkoutDto,
   FitnessGoalDto,
   ProgressPhotoDto,
-  TrainingCommentDto
+  TrainingCommentDto,
+  UpdateExerciseDto,
+  UpdateRoutineExerciseDto
 } from "./dto/training.dto.js";
 import { TrainingService } from "./training.service.js";
 
@@ -39,6 +54,12 @@ export class TrainingController {
     return this.training.archiveExercise(id);
   }
 
+  @Patch("exercises/:id")
+  @UseGuards(SuperAdminGuard)
+  updateExercise(@Param("id") id: string, @Body() input: UpdateExerciseDto) {
+    return this.training.updateExercise(id, input);
+  }
+
   @Post("routines")
   createRoutine(@Body() input: CreateRoutineDto) {
     return this.training.createRoutine(input);
@@ -53,6 +74,16 @@ export class TrainingController {
     return this.training.listRoutines(organizationId, page, limit);
   }
 
+  @Get("routine-templates")
+  listRoutineTemplates() {
+    return this.training.listRoutineTemplates();
+  }
+
+  @Post("routines/from-template")
+  cloneRoutineFromTemplate(@Body() input: CloneRoutineFromTemplateDto) {
+    return this.training.cloneRoutineFromTemplate(input);
+  }
+
   @Post("routine-versions/:id/exercises")
   addRoutineExercise(@Param("id") id: string, @Body() input: AddRoutineExerciseDto) {
     return this.training.addRoutineExercise(id, input);
@@ -61,6 +92,16 @@ export class TrainingController {
   @Get("routine-versions/:id")
   getRoutineVersion(@Param("id") id: string) {
     return this.training.getRoutineVersion(id);
+  }
+
+  @Patch("routine-exercises/:id")
+  updateRoutineExercise(@Param("id") id: string, @Body() input: UpdateRoutineExerciseDto) {
+    return this.training.updateRoutineExercise(id, input);
+  }
+
+  @Delete("routine-exercises/:id")
+  removeRoutineExercise(@Param("id") id: string) {
+    return this.training.removeRoutineExercise(id);
   }
 
   @Post("assignments")
@@ -116,9 +157,12 @@ export class TrainingController {
   @Get("progress")
   getProgress(
     @Query("organizationId") organizationId: string,
-    @Query("studentId") studentId: string
+    @Query("studentId") studentId: string,
+    @Query("periodDays") periodDays?: string,
+    @Query("rangeStart") rangeStart?: string,
+    @Query("rangeEnd") rangeEnd?: string
   ) {
-    return this.training.getProgress(organizationId, studentId);
+    return this.training.getProgress(organizationId, studentId, periodDays, rangeStart, rangeEnd);
   }
 
   @Post("goals")

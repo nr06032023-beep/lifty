@@ -36,7 +36,12 @@
     sans-serif;
 }
 
-h1, h2, h3, h4, h5, h6 {
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
   font-family: Geist, sans-serif;
   letter-spacing: -0.02em;
 }
@@ -944,6 +949,25 @@ th {
   margin: 0;
 }
 
+.section-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-brand);
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.section-link:hover {
+  color: var(--color-brand-strong);
+}
+
+.section-link .material-symbols-outlined {
+  font-size: 1rem;
+}
+
 .bar-chart {
   display: flex;
   align-items: end;
@@ -1105,6 +1129,30 @@ th {
   line-height: 1;
 }
 
+.trend-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.trend-line .material-symbols-outlined {
+  font-size: 16px;
+}
+
+.trend-up {
+  color: var(--color-success);
+}
+
+.trend-down {
+  color: var(--color-danger);
+}
+
+.trend-flat {
+  color: var(--color-muted);
+}
+
 .section-kicker {
   margin: 0 0 var(--space-2);
   color: var(--color-brand);
@@ -1235,7 +1283,9 @@ th {
   border-radius: 24px;
   background: rgba(26, 26, 26, 0.96);
   backdrop-filter: blur(20px);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(230, 255, 0, 0.06);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.6),
+    0 0 0 1px rgba(230, 255, 0, 0.06);
 }
 
 .student-portal-nav a {
@@ -1250,7 +1300,9 @@ th {
   font-size: 0.68rem;
   font-weight: 700;
   letter-spacing: 0.01em;
-  transition: color 0.15s ease, background 0.15s ease;
+  transition:
+    color 0.15s ease,
+    background 0.15s ease;
 }
 
 .student-portal-nav a:hover {
@@ -1286,7 +1338,8 @@ th {
   background: radial-gradient(circle, transparent 20%, rgba(10, 10, 10, 0.9) 100%);
 }
 
-.neon-glow:focus, .neon-glow:focus-within {
+.neon-glow:focus,
+.neon-glow:focus-within {
   box-shadow: 0 0 15px rgba(216, 239, 0, 0.3);
 }
 
@@ -1419,7 +1472,9 @@ th {
   font-weight: 800;
   cursor: pointer;
   letter-spacing: -0.01em;
-  transition: opacity 0.15s ease, transform 0.1s ease;
+  transition:
+    opacity 0.15s ease,
+    transform 0.1s ease;
 }
 
 .student-login-card button[type="submit"]:hover {
@@ -1483,7 +1538,10 @@ th {
   text-decoration: none;
   color: var(--color-text);
   cursor: pointer;
-  transition: border-color 0.2s ease, background 0.2s ease, transform 0.15s ease;
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease,
+    transform 0.15s ease;
   min-height: 140px;
   align-content: space-between;
 }
@@ -1541,6 +1599,245 @@ th {
   font-size: 1.1rem;
 }
 
+/* ─── Student Home dashboard ─────────────────────────────────────────────── */
+
+.student-home-banner {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 26px 22px 22px;
+  border-radius: 18px;
+  border: 1px solid var(--color-border);
+  background-color: #141414;
+  background-image:
+    var(--student-hero-image, none),
+    radial-gradient(130% 160% at 100% -10%, rgb(230 255 0 / 20%), transparent 55%);
+  background-size: cover;
+  background-position: center;
+  color: var(--color-text);
+}
+
+.student-home-banner::before,
+.student-home-banner::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  border-radius: 50%;
+}
+
+.student-home-banner::before {
+  top: -70px;
+  right: -60px;
+  width: 220px;
+  height: 220px;
+  background: rgb(230 255 0 / 10%);
+}
+
+.student-home-banner::after {
+  bottom: -90px;
+  left: -50px;
+  width: 180px;
+  height: 180px;
+  background: rgb(230 255 0 / 5%);
+}
+
+.student-home-banner__kicker {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-brand);
+  margin: 0;
+}
+
+.student-home-banner h1 {
+  margin: 6px 0 0;
+  font-size: clamp(1.7rem, 8vw, 2.5rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.08;
+}
+
+.student-home-banner p {
+  margin: 8px 0 0;
+  color: var(--color-muted);
+  font-size: 0.9rem;
+  max-width: 34ch;
+}
+
+.student-home-banner__cta {
+  margin-top: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  padding: 12px 20px;
+  border: none;
+  border-radius: 999px;
+  background: var(--color-brand);
+  color: #0a0a0a;
+  font-weight: 800;
+  font-size: 0.9rem;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    transform 0.15s ease;
+}
+
+.student-home-banner__cta:hover {
+  background: var(--color-brand-strong);
+  transform: translateY(-1px);
+}
+
+.student-home-banner__cta .material-symbols-outlined {
+  font-size: 1.1rem;
+}
+
+.student-today-card {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+  border-radius: 18px;
+  border: 1px solid var(--color-border);
+  background: linear-gradient(180deg, #1d1d1d, #161616);
+}
+
+.student-today-card__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.student-today-card__header h2 {
+  margin: 2px 0 0;
+  font-size: 1.15rem;
+}
+
+.student-today-exercise-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.student-today-exercise {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.student-today-exercise__icon {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: rgb(230 255 0 / 12%);
+  color: var(--color-brand);
+  font-size: 1.05rem;
+}
+
+.student-today-exercise strong {
+  display: block;
+  font-size: 0.85rem;
+  line-height: 1.2;
+}
+
+.student-today-exercise span {
+  font-size: 0.72rem;
+  color: var(--color-muted);
+}
+
+.student-today-exercise-more {
+  color: var(--color-muted);
+  font-size: 0.8rem;
+  text-align: center;
+  padding-top: 2px;
+}
+
+.student-exercise-strip {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding: 2px 2px 8px;
+  margin: 0 -2px;
+  scrollbar-width: none;
+}
+
+.student-exercise-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.student-exercise-tile {
+  flex: 0 0 128px;
+  display: grid;
+  gap: 8px;
+}
+
+.student-exercise-tile__media {
+  position: relative;
+  width: 128px;
+  height: 128px;
+  border-radius: 18px;
+  border: 1px solid var(--color-border);
+  background: linear-gradient(160deg, rgb(230 255 0 / 16%), rgb(255 255 255 / 2%));
+  background-size: cover;
+  background-position: center;
+  display: grid;
+  place-items: center;
+  color: var(--color-brand);
+  font-size: 1.9rem;
+}
+
+.student-exercise-tile__badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 55%);
+  color: var(--color-brand);
+  font-size: 0.85rem;
+}
+
+.student-exercise-tile strong {
+  display: block;
+  font-size: 0.78rem;
+  line-height: 1.2;
+}
+
+.student-exercise-tile span {
+  font-size: 0.7rem;
+  color: var(--color-muted);
+}
+
+/* Extiende el mismo redondeo de tarjeta del rediseño de Inicio (18px) a
+   todas las secciones del portal alumno. Va scopeado a .student-portal-page
+   porque .card/.glass-panel/.quick-form tambien se usan del lado staff, que
+   no debe cambiar. */
+.student-portal-page .card,
+.student-portal-page .glass-panel,
+.student-portal-page details.quick-form {
+  border-radius: 18px;
+}
+
+.student-portal-page .quick-form summary {
+  padding: 0 var(--space-5);
+}
+
+.student-portal-page .quick-form .form-grid {
+  padding: 0 var(--space-5) var(--space-5);
+}
 
 .report-note {
   padding: var(--space-4);
