@@ -29,21 +29,44 @@ const makeDrafts = (item?: RoutineExerciseItem): Draft[] =>
   }));
 
 function Stepper({
+  label,
   value,
   step,
+  disabled = false,
   onChange
 }: {
+  label: string;
   value: number;
   step: number;
+  disabled?: boolean;
   onChange: (value: number) => void;
 }): React.ReactElement {
   return (
     <div className="workout-stepper">
-      <button type="button" onClick={() => onChange(Math.max(0, value - step))}>
+      <button
+        aria-label={`Restar ${label}`}
+        disabled={disabled}
+        type="button"
+        onClick={() => onChange(Math.max(0, value - step))}
+      >
         −
       </button>
-      <strong>{value}</strong>
-      <button type="button" onClick={() => onChange(value + step)}>
+      <input
+        aria-label={label}
+        disabled={disabled}
+        inputMode="decimal"
+        min="0"
+        step={step}
+        type="number"
+        value={value}
+        onChange={(event) => onChange(Math.max(0, Number(event.target.value)))}
+      />
+      <button
+        aria-label={`Sumar ${label}`}
+        disabled={disabled}
+        type="button"
+        onClick={() => onChange(value + step)}
+      >
         +
       </button>
     </div>
@@ -62,7 +85,14 @@ export function TodayRoutinePage(): React.ReactElement {
   const [rest, setRest] = useState(0);
   const [pending, setPending] = useState(getPendingSets().length);
   const [message, setMessage] = useState("");
+  const [starting, setStarting] = useState(false);
+  const [loggingSet, setLoggingSet] = useState<number | null>(null);
   const current = version?.exercises[exerciseIndex];
+  const currentDrafts = current ? (drafts[current.id] ?? []) : [];
+  const currentDone = current ? (done[current.id] ?? []) : [];
+  const nextSetIndex = currentDrafts.length
+    ? currentDrafts.findIndex((_, index) => !currentDone.includes(index + 1))
+    : null;
   const sync = useCallback(async () => {
     const count = await flushPendingSets();
     setPending(getPendingSets().length);
@@ -133,7 +163,10 @@ export function TodayRoutinePage(): React.ReactElement {
       if (running) {
         const grouped: Record<string, number[]> = {};
         for (const set of running.sets) {
-          const key = set.exerciseId ?? "";
+          const key =
+            detail?.exercises.find((item) => item.exercise.id === set.exerciseId)?.id ??
+            set.exerciseId ??
+            "";
           grouped[key] = [...(grouped[key] ?? []), set.setNumber ?? 0];
         }
         setDone(grouped);
@@ -151,15 +184,23 @@ export function TodayRoutinePage(): React.ReactElement {
   const formatTime = (seconds: number): string =>
     `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
   async function start(): Promise<void> {
-    if (!student || !assignment) return;
-    const created = await studentApiClient.post<Workout>("/training/workouts", {
-      organizationId: student.organizationId,
-      studentId: student.id,
-      routineAssignmentId: assignment.id,
-      routineVersionId: assignment.routineVersionId
-    });
-    setWorkout(created);
-    setElapsed(0);
+    if (!student || !assignment || starting) return;
+    try {
+      setStarting(true);
+      setMessage("");
+      const created = await studentApiClient.post<Workout>("/training/workouts", {
+        organizationId: student.organizationId,
+        studentId: student.id,
+        routineAssignmentId: assignment.id,
+        routineVersionId: assignment.routineVersionId
+      });
+      setWorkout(created);
+      setElapsed(0);
+    } catch {
+      setMessage("No pudimos iniciar el entrenamiento. Intenta nuevamente.");
+    } finally {
+      setStarting(false);
+    }
   }
   function updateDraft(itemId: string, index: number, patch: Partial<Draft>): void {
     setDrafts((all) => ({
@@ -168,7 +209,7 @@ export function TodayRoutinePage(): React.ReactElement {
     }));
   }
   async function logSet(item: RoutineExerciseItem, index: number): Promise<void> {
-    if (!workout || done[item.id]?.includes(index + 1)) return;
+    if (!workout || done[item.id]?.includes(index + 1) || loggingSet !== null) return;
     const row = drafts[item.id]?.[index];
     if (!row) return;
     const payload = {
@@ -180,15 +221,33 @@ export function TodayRoutinePage(): React.ReactElement {
       rpe: row.rpe,
       isWarmup: row.warmup
     };
+    setLoggingSet(index);
+    setMessage("");
     try {
-      await studentApiClient.post(`/training/workouts/${workout.id}/sets`, payload);
-    } catch (error) {
-      if (!isNetworkError(error)) throw error;
-      enqueueSet(workout.id, payload);
-      setPending(getPendingSets().length);
+      try {
+        await studentApiClient.post(`/training/workouts/${workout.id}/sets`, payload);
+      } catch (error) {
+        if (!isNetworkError(error)) throw error;
+        enqueueSet(workout.id, payload);
+        setPending(getPendingSets().length);
+      }
+      const completedSets = [...(done[item.id] ?? []), index + 1];
+      setDone((all) => ({ ...all, [item.id]: completedSets }));
+      setRest(item.restSeconds ?? 90);
+
+      if (
+        completedSets.length >= (drafts[item.id]?.length ?? 0) &&
+        version &&
+        exerciseIndex < version.exercises.length - 1
+      ) {
+        setExerciseIndex((currentIndex) => currentIndex + 1);
+        setMessage("Ejercicio completado. Seguimos con el siguiente.");
+      }
+    } catch {
+      setMessage("No pudimos registrar la serie. Tus valores siguen cargados para reintentar.");
+    } finally {
+      setLoggingSet(null);
     }
-    setDone((all) => ({ ...all, [item.id]: [...(all[item.id] ?? []), index + 1] }));
-    setRest(item.restSeconds ?? 90);
   }
   async function finish(): Promise<void> {
     if (!workout) return;
@@ -229,18 +288,31 @@ export function TodayRoutinePage(): React.ReactElement {
             <span key={item.id}>{item.exercise.name}</span>
           ))}
         </div>
-        <button className="start-workout-button" type="button" onClick={() => void start()}>
-          <span className="material-symbols-outlined">play_arrow</span>Empezar entrenamiento
+        <button
+          className="start-workout-button"
+          disabled={starting}
+          type="button"
+          onClick={() => void start()}
+        >
+          <span className="material-symbols-outlined">play_arrow</span>
+          {starting ? "Iniciando..." : "Empezar entrenamiento"}
         </button>
+        {message ? <p className="workout-message">{message}</p> : null}
       </section>
     );
   return (
     <section className="student-portal-page guided-workout">
       <header className="guided-header">
-        <button type="button" onClick={() => setExerciseIndex(Math.max(0, exerciseIndex - 1))}>
+        <button
+          aria-label="Ejercicio anterior"
+          disabled={exerciseIndex === 0}
+          type="button"
+          onClick={() => setExerciseIndex(Math.max(0, exerciseIndex - 1))}
+        >
           <span className="material-symbols-outlined">chevron_left</span>
         </button>
         <div>
+          <strong>{assignment.routine.name}</strong>
           <span>{formatTime(elapsed)}</span>
           <b>
             {completed}/{total} series
@@ -278,6 +350,10 @@ export function TodayRoutinePage(): React.ReactElement {
               </p>
             </div>
           </div>
+          <p className="workout-instruction">
+            <span className="material-symbols-outlined">touch_app</span>
+            Ajusta peso y repeticiones. Luego toca <strong>Completar serie</strong>.
+          </p>
           <div className="set-table">
             <div className="set-table-head">
               <span>Serie</span>
@@ -287,28 +363,35 @@ export function TodayRoutinePage(): React.ReactElement {
               <span />
             </div>
             {(drafts[current.id] ?? []).map((row, index) => {
-              const checked = done[current.id]?.includes(index + 1);
+              const checked = done[current.id]?.includes(index + 1) ?? false;
               return (
                 <div className={`set-row ${checked ? "complete" : ""}`} key={index}>
                   <button
                     className={`warmup-toggle ${row.warmup ? "active" : ""}`}
+                    disabled={checked}
                     type="button"
                     onClick={() => updateDraft(current.id, index, { warmup: !row.warmup })}
                   >
                     {row.warmup ? "C" : index + 1}
                   </button>
                   <Stepper
+                    label={`Peso de la serie ${index + 1}`}
+                    disabled={checked}
                     value={row.weight}
                     step={2.5}
                     onChange={(value) => updateDraft(current.id, index, { weight: value })}
                   />
                   <Stepper
+                    label={`Repeticiones de la serie ${index + 1}`}
+                    disabled={checked}
                     value={row.reps}
                     step={1}
                     onChange={(value) => updateDraft(current.id, index, { reps: value })}
                   />
                   <button
+                    aria-label={`RPE de la serie ${index + 1}: ${row.rpe}`}
                     className="rpe-button"
+                    disabled={checked}
                     type="button"
                     onClick={() =>
                       updateDraft(current.id, index, { rpe: row.rpe >= 10 ? 6 : row.rpe + 0.5 })
@@ -317,7 +400,11 @@ export function TodayRoutinePage(): React.ReactElement {
                     {row.rpe}
                   </button>
                   <button
+                    aria-label={
+                      checked ? `Serie ${index + 1} completada` : `Completar serie ${index + 1}`
+                    }
                     className="set-check"
+                    disabled={checked || loggingSet !== null}
                     type="button"
                     onClick={() => void logSet(current, index)}
                   >
@@ -329,22 +416,62 @@ export function TodayRoutinePage(): React.ReactElement {
               );
             })}
           </div>
+          {nextSetIndex !== null && nextSetIndex >= 0 && rest === 0 ? (
+            <div className="complete-set-dock">
+              <div>
+                <small>Próxima</small>
+                <strong>Serie {nextSetIndex + 1}</strong>
+                <span>
+                  {currentDrafts[nextSetIndex]?.weight ?? 0} kg ·{" "}
+                  {currentDrafts[nextSetIndex]?.reps ?? 0} reps
+                </span>
+              </div>
+              <button
+                disabled={loggingSet !== null}
+                type="button"
+                onClick={() => void logSet(current, nextSetIndex)}
+              >
+                <span className="material-symbols-outlined">check</span>
+                {loggingSet === nextSetIndex ? "Guardando..." : "Completar serie"}
+              </button>
+            </div>
+          ) : null}
+          {nextSetIndex === -1 ? (
+            <div className="exercise-complete-card">
+              <span className="material-symbols-outlined">check_circle</span>
+              <div>
+                <strong>Ejercicio completado</strong>
+                <small>
+                  {exerciseIndex < version.exercises.length - 1
+                    ? "Puedes continuar con el siguiente ejercicio."
+                    : "Ya registraste todas las series de la rutina."}
+                </small>
+              </div>
+            </div>
+          ) : null}
           <div className="exercise-nav">
             <button
               disabled={exerciseIndex === 0}
               type="button"
               onClick={() => setExerciseIndex(exerciseIndex - 1)}
             >
-              Anterior
+              <span className="material-symbols-outlined">arrow_back</span>
+              Ejercicio anterior
             </button>
             <button
               disabled={exerciseIndex === version.exercises.length - 1}
               type="button"
               onClick={() => setExerciseIndex(exerciseIndex + 1)}
             >
-              Siguiente <span className="material-symbols-outlined">arrow_forward</span>
+              Siguiente ejercicio <span className="material-symbols-outlined">arrow_forward</span>
             </button>
           </div>
+          {exerciseIndex === version.exercises.length - 1 && nextSetIndex === -1 ? (
+            <button className="finish-workout-cta" type="button" onClick={() => void finish()}>
+              <span className="material-symbols-outlined">flag</span>
+              Finalizar entrenamiento
+            </button>
+          ) : null}
         </>
       ) : null}
       {rest > 0 ? (

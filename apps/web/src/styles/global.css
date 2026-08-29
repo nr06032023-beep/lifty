@@ -1715,14 +1715,27 @@ th {
   border-radius: 12px !important;
 }
 .guided-header div {
-  display: flex;
+  min-width: 0;
+  display: grid;
   justify-content: center;
-  gap: 18px;
+  gap: 1px;
+  text-align: center;
   color: #8e9590;
   font-variant-numeric: tabular-nums;
 }
-.guided-header div b {
+.guided-header div strong {
+  overflow: hidden;
   color: #fff;
+  font-size: 0.78rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.guided-header div span,
+.guided-header div b {
+  font-size: 0.72rem;
+}
+.guided-header div b {
+  color: var(--student-accent);
 }
 .workout-progress {
   height: 4px;
@@ -1750,6 +1763,26 @@ th {
 .exercise-focus p {
   margin: 0;
   color: #8d938f;
+}
+.workout-instruction {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -5px 0 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(246, 210, 52, 0.17);
+  border-radius: 12px;
+  color: #a8aea9;
+  background: rgba(246, 210, 52, 0.06);
+  font-size: 0.78rem;
+}
+.workout-instruction .material-symbols-outlined {
+  flex: 0 0 auto;
+  color: var(--student-accent);
+  font-size: 1.05rem;
+}
+.workout-instruction strong {
+  color: #f5f6f5;
 }
 .exercise-media {
   height: 120px;
@@ -1812,8 +1845,31 @@ th {
   color: #e9ecea !important;
   background: transparent !important;
 }
-.workout-stepper strong {
+.workout-stepper input {
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  padding: 0 2px;
+  border: 0;
+  color: #f5f6f5;
+  background: transparent;
+  font: inherit;
+  font-weight: 800;
+  text-align: center;
   font-variant-numeric: tabular-nums;
+  appearance: textfield;
+}
+.workout-stepper input::-webkit-inner-spin-button,
+.workout-stepper input::-webkit-outer-spin-button {
+  margin: 0;
+  appearance: none;
+}
+.workout-stepper button:disabled,
+.workout-stepper input:disabled,
+.rpe-button:disabled,
+.warmup-toggle:disabled,
+.set-check:disabled {
+  cursor: default;
 }
 .warmup-toggle {
   border-radius: 50% !important;
@@ -1837,11 +1893,12 @@ th {
   color: var(--student-accent);
 }
 .exercise-nav {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 .exercise-nav button {
+  width: 100%;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1849,6 +1906,69 @@ th {
 }
 .exercise-nav button:disabled {
   opacity: 0.25;
+}
+.complete-set-dock,
+.exercise-complete-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 17px;
+}
+.complete-set-dock {
+  position: sticky;
+  bottom: 82px;
+  z-index: 7;
+  justify-content: space-between;
+  color: #111;
+  background: var(--student-accent);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.48);
+}
+.complete-set-dock > div {
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+.complete-set-dock small {
+  font-size: 0.65rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.complete-set-dock > div > span {
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+.complete-set-dock button {
+  min-height: 46px;
+  padding: 0 14px !important;
+  border-radius: 13px !important;
+  color: #fff !important;
+  background: #111 !important;
+  white-space: nowrap;
+}
+.complete-set-dock button .material-symbols-outlined {
+  font-size: 1.15rem;
+}
+.exercise-complete-card {
+  color: #e8ece9;
+  background: rgba(90, 211, 128, 0.09);
+  border: 1px solid rgba(90, 211, 128, 0.24);
+}
+.exercise-complete-card > .material-symbols-outlined {
+  color: #5ad380;
+}
+.exercise-complete-card div {
+  display: grid;
+  gap: 2px;
+}
+.exercise-complete-card small {
+  color: #8f9691;
+}
+.finish-workout-cta {
+  width: 100%;
+  min-height: 50px;
+  border-radius: 15px !important;
 }
 .rest-dock {
   position: sticky;
@@ -1918,7 +2038,7 @@ th {
     gap: 4px;
   }
   .workout-stepper {
-    grid-template-columns: 24px minmax(28px, 1fr) 24px;
+    grid-template-columns: 28px minmax(30px, 1fr) 28px;
   }
   .guided-header {
     grid-template-columns: 50px 1fr 75px;
@@ -1928,8 +2048,23 @@ th {
     gap: 2px;
     text-align: center;
   }
+  .exercise-nav {
+    gap: 8px;
+  }
+  .exercise-nav button {
+    min-height: 44px;
+    padding: 8px !important;
+    font-size: 0.72rem;
+  }
+  .complete-set-dock {
+    padding: 10px 11px;
+  }
+  .complete-set-dock button {
+    padding: 0 11px !important;
+    font-size: 0.78rem;
+  }
   .rest-dock {
-    bottom: 78px;
+    bottom: 82px;
   }
 }
 
