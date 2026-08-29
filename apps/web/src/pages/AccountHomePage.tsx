@@ -51,10 +51,10 @@ export function SuperAdminHomePage(): React.ReactElement {
             <p className="kpi-value">IAM</p>
           </div>
         </Link>
-        <Link className="kpi-card kpi-card--chart" to="/saas-admin">
+        <Link className="kpi-card kpi-card--chart" to="/subscriptions">
           <div className="kpi-card__top">
             <div>
-              <p className="kpi-label">Administracion SaaS</p>
+              <p className="kpi-label">Suscripciones</p>
               <p className="kpi-value">Ops</p>
             </div>
             <span className="material-symbols-outlined kpi-chart-icon">shield_person</span>
@@ -76,9 +76,10 @@ export function SuperAdminHomePage(): React.ReactElement {
           <div className="session-list">
             {[
               { label: "Roles y permisos", path: "/roles" },
+              { label: "Sitio comercial", path: "/site" },
               { label: "Suscripciones", path: "/subscriptions" },
-              { label: "Integraciones", path: "/integrations" },
-              { label: "Observabilidad", path: "/operation" }
+              { label: "Onboarding", path: "/onboarding" },
+              { label: "Lanzamiento", path: "/release" }
             ].map((item) => (
               <Link className="session-row" key={item.path} to={item.path}>
                 <span className="session-time">
@@ -153,13 +154,13 @@ export function TrainerWorkspacePage(): React.ReactElement {
             <p className="kpi-value">Build</p>
           </div>
         </Link>
-        <Link className="kpi-card" to="/routine-assignments">
+        <Link className="kpi-card" to="/nutrition">
           <div className="kpi-card__top">
-            <span className="kpi-icon material-symbols-outlined">assignment</span>
+            <span className="kpi-icon material-symbols-outlined">nutrition</span>
             <span className="kpi-trend">Asignar</span>
           </div>
           <div>
-            <p className="kpi-label">Planes por alumno</p>
+            <p className="kpi-label">Planes de alimentacion</p>
             <p className="kpi-value">Plan</p>
           </div>
         </Link>

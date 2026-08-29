@@ -51,19 +51,40 @@ export function WorkoutLogPage(): React.ReactElement {
         {loading ? (
           <p className="muted">Cargando historial...</p>
         ) : workouts.length ? (
-          <ul className="timeline">
+          <div className="workout-history-list">
             {workouts.map((workout) => (
-              <li key={workout.id}>
-                <div className="row-between">
-                  <strong>
-                    {workout.startedAt ? new Date(workout.startedAt).toLocaleString() : "Sin fecha"}
-                  </strong>
-                  <Badge>{workout.status}</Badge>
+              <article className="history-workout-card" key={workout.id}>
+                <div className="history-workout-date">
+                  <b>{new Date(workout.startedAt).getDate()}</b>
+                  <span>
+                    {new Date(workout.startedAt).toLocaleDateString("es-AR", { month: "short" })}
+                  </span>
                 </div>
-                <span className="muted">{workout.sets?.length ?? 0} series registradas</span>
-              </li>
+                <div className="history-workout-info">
+                  <div>
+                    <strong>Entrenamiento</strong>
+                    <Badge>{workout.status === "COMPLETED" ? "Completado" : "En curso"}</Badge>
+                  </div>
+                  <p>
+                    {[...new Set(workout.sets.map((set) => set.exercise?.name).filter(Boolean))]
+                      .slice(0, 3)
+                      .join(" · ") || "Sin ejercicios"}
+                  </p>
+                  <small>
+                    {workout.sets.length} series ·{" "}
+                    {Math.round(
+                      workout.sets.reduce(
+                        (sum, set) => sum + (set.weight ?? 0) * (set.reps ?? 0),
+                        0
+                      )
+                    ).toLocaleString("es-AR")}{" "}
+                    kg de volumen
+                  </small>
+                </div>
+                <span className="material-symbols-outlined">chevron_right</span>
+              </article>
             ))}
-          </ul>
+          </div>
         ) : (
           <EmptyState title="Todavia no registraste entrenamientos." />
         )}

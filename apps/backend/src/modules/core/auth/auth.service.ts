@@ -366,6 +366,24 @@ export class AuthService {
     return toPublicUser(session.user);
   }
 
+  async createSessionForUser(userId: string): Promise<AuthResult> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: {
+        memberships: {
+          where: { status: "ACTIVE" },
+          select: { id: true, organizationId: true, role: true, status: true }
+        },
+        studentProfiles: { where: { deletedAt: null }, take: 1 },
+        trainerProfiles: { where: { deletedAt: null }, take: 1 }
+      }
+    });
+    if (!user || user.status === "DISABLED" || user.status === "ARCHIVED")
+      throw new UnauthorizedException("User is not allowed to sign in.");
+    await this.prisma.user.update({ where: { id: userId }, data: { lastAccessAt: new Date() } });
+    return this.createSession(userId, toPublicUser(user));
+  }
+
   private async createSession(userId: string, user: PublicUser): Promise<AuthResult> {
     const accessToken = createPlainToken();
     const refreshToken = createPlainToken();

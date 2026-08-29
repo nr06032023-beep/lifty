@@ -16,10 +16,19 @@ type ExerciseSeed = {
 
 // Catalogo global de ejercicios tipicos de gimnasio. Sirve de base para que los
 // entrenadores construyan rutinas sin tener que cargar cada ejercicio a mano.
-// imageUrl / videoUrl quedan sin completar a proposito: la estrategia de
-// almacenamiento de archivos todavia no fue definida (ver docs/02-arquitectura),
-// asi que no corresponde inventar URLs de terceros aca. Se completan editando
-// el ejercicio desde la biblioteca una vez que exista un proveedor de media.
+// Medios temporales del dataset usado por openGym. Estan centralizados para
+// reemplazarlos por material propio de Lifty sin tocar el dominio ni la UI.
+const TEMP_MEDIA_BASE =
+  "https://cdn.jsdelivr.net/gh/hasaneyldrm/exercises-dataset@7455efae41b330c265e7cd4b78dfa848e7ce5ebd";
+const temporaryMedia: Record<string, string> = {
+  "Press de banca con barra": "0025-EIeI8Vf",
+  "Press inclinado con mancuernas": "0314-ns0SIbU",
+  "Peso muerto": "0032-ila4NZS",
+  Dominadas: "0652-lBDjFxJ",
+  "Remo con barra": "0027-eZyBC3j",
+  "Jalon al pecho": "0198-RVwzP10",
+  "Curl con barra": "0031-25GPyDY"
+};
 const exercises: ExerciseSeed[] = [
   // Pecho (empuje)
   {
@@ -464,23 +473,31 @@ async function seedExercises(): Promise<Map<string, string>> {
       where: { name: item.name, scope: ExerciseScope.GLOBAL }
     });
 
-    const exercise =
-      existing ??
-      (await prisma.exercise.create({
-        data: {
-          organizationId: null,
-          scope: ExerciseScope.GLOBAL,
-          name: item.name,
-          muscleGroup: item.muscleGroup,
-          secondaryMuscles: item.secondaryMuscles ?? null,
-          category: item.category,
-          equipment: item.equipment,
-          difficulty: item.difficulty,
-          description: item.description,
-          tips: item.tips ?? null,
-          commonMistakes: item.commonMistakes ?? null
+    const media = temporaryMedia[item.name];
+    const mediaData = media
+      ? {
+          imageUrl: `${TEMP_MEDIA_BASE}/images/${media}.jpg`,
+          videoUrl: `${TEMP_MEDIA_BASE}/videos/${media}.gif`
         }
-      }));
+      : {};
+    const exercise = existing
+      ? await prisma.exercise.update({ where: { id: existing.id }, data: mediaData })
+      : await prisma.exercise.create({
+          data: {
+            organizationId: null,
+            scope: ExerciseScope.GLOBAL,
+            name: item.name,
+            muscleGroup: item.muscleGroup,
+            secondaryMuscles: item.secondaryMuscles ?? null,
+            category: item.category,
+            equipment: item.equipment,
+            difficulty: item.difficulty,
+            description: item.description,
+            tips: item.tips ?? null,
+            commonMistakes: item.commonMistakes ?? null,
+            ...mediaData
+          }
+        });
 
     idByName.set(item.name, exercise.id);
   }
@@ -535,9 +552,560 @@ async function seedTemplates(idByName: Map<string, string>): Promise<void> {
   );
 }
 
+type FoodSeed = {
+  name: string;
+  category: string;
+  servingLabel?: string;
+  servingGrams?: number;
+  caloriesPer100: number;
+  proteinPer100: number;
+  carbsPer100: number;
+  fatPer100: number;
+};
+
+// Catalogo global de alimentos comunes con macros por 100g (valores promedio,
+// alimentos cocidos salvo que se indique). Es la base del diario de comidas del
+// alumno: busca el alimento, pone la cantidad y la app calcula los macros.
+const foods: FoodSeed[] = [
+  // Proteinas
+  {
+    name: "Pechuga de pollo cocida",
+    category: "Proteinas",
+    servingLabel: "1 pechuga chica",
+    servingGrams: 150,
+    caloriesPer100: 165,
+    proteinPer100: 31,
+    carbsPer100: 0,
+    fatPer100: 3.6
+  },
+  {
+    name: "Carne vacuna magra cocida",
+    category: "Proteinas",
+    servingLabel: "1 bife",
+    servingGrams: 150,
+    caloriesPer100: 217,
+    proteinPer100: 26,
+    carbsPer100: 0,
+    fatPer100: 12
+  },
+  {
+    name: "Carne picada comun cocida",
+    category: "Proteinas",
+    caloriesPer100: 250,
+    proteinPer100: 25,
+    carbsPer100: 0,
+    fatPer100: 17
+  },
+  {
+    name: "Cerdo (lomo) cocido",
+    category: "Proteinas",
+    caloriesPer100: 196,
+    proteinPer100: 27,
+    carbsPer100: 0,
+    fatPer100: 9
+  },
+  {
+    name: "Merluza cocida",
+    category: "Proteinas",
+    servingLabel: "1 filet",
+    servingGrams: 120,
+    caloriesPer100: 96,
+    proteinPer100: 21,
+    carbsPer100: 0,
+    fatPer100: 1.3
+  },
+  {
+    name: "Atun al natural (lata)",
+    category: "Proteinas",
+    servingLabel: "1 lata chica",
+    servingGrams: 120,
+    caloriesPer100: 116,
+    proteinPer100: 26,
+    carbsPer100: 0,
+    fatPer100: 1
+  },
+  {
+    name: "Salmon cocido",
+    category: "Proteinas",
+    caloriesPer100: 208,
+    proteinPer100: 20,
+    carbsPer100: 0,
+    fatPer100: 13
+  },
+  {
+    name: "Huevo entero",
+    category: "Proteinas",
+    servingLabel: "1 unidad",
+    servingGrams: 50,
+    caloriesPer100: 155,
+    proteinPer100: 13,
+    carbsPer100: 1.1,
+    fatPer100: 11
+  },
+  {
+    name: "Clara de huevo",
+    category: "Proteinas",
+    servingLabel: "1 clara",
+    servingGrams: 33,
+    caloriesPer100: 52,
+    proteinPer100: 11,
+    carbsPer100: 0.7,
+    fatPer100: 0.2
+  },
+  {
+    name: "Jamon cocido natural",
+    category: "Proteinas",
+    servingLabel: "1 feta",
+    servingGrams: 20,
+    caloriesPer100: 110,
+    proteinPer100: 19,
+    carbsPer100: 1.5,
+    fatPer100: 3
+  },
+  {
+    name: "Milanesa de pollo (horno)",
+    category: "Proteinas",
+    servingLabel: "1 unidad",
+    servingGrams: 150,
+    caloriesPer100: 210,
+    proteinPer100: 20,
+    carbsPer100: 14,
+    fatPer100: 8
+  },
+  // Lacteos
+  {
+    name: "Leche descremada",
+    category: "Lacteos",
+    servingLabel: "1 vaso",
+    servingGrams: 200,
+    caloriesPer100: 35,
+    proteinPer100: 3.4,
+    carbsPer100: 5,
+    fatPer100: 0.2
+  },
+  {
+    name: "Leche entera",
+    category: "Lacteos",
+    servingLabel: "1 vaso",
+    servingGrams: 200,
+    caloriesPer100: 61,
+    proteinPer100: 3.2,
+    carbsPer100: 4.8,
+    fatPer100: 3.3
+  },
+  {
+    name: "Yogur natural descremado",
+    category: "Lacteos",
+    servingLabel: "1 pote",
+    servingGrams: 120,
+    caloriesPer100: 45,
+    proteinPer100: 4.5,
+    carbsPer100: 6,
+    fatPer100: 0.3
+  },
+  {
+    name: "Yogur griego",
+    category: "Lacteos",
+    servingLabel: "1 pote",
+    servingGrams: 120,
+    caloriesPer100: 97,
+    proteinPer100: 9,
+    carbsPer100: 4,
+    fatPer100: 5
+  },
+  {
+    name: "Queso port salut light",
+    category: "Lacteos",
+    servingLabel: "1 porcion",
+    servingGrams: 30,
+    caloriesPer100: 230,
+    proteinPer100: 24,
+    carbsPer100: 2,
+    fatPer100: 14
+  },
+  {
+    name: "Queso cremoso",
+    category: "Lacteos",
+    caloriesPer100: 300,
+    proteinPer100: 18,
+    carbsPer100: 3,
+    fatPer100: 24
+  },
+  {
+    name: "Ricota descremada",
+    category: "Lacteos",
+    caloriesPer100: 140,
+    proteinPer100: 11,
+    carbsPer100: 4,
+    fatPer100: 8
+  },
+  // Carbohidratos
+  {
+    name: "Arroz blanco cocido",
+    category: "Carbohidratos",
+    servingLabel: "1 taza",
+    servingGrams: 160,
+    caloriesPer100: 130,
+    proteinPer100: 2.7,
+    carbsPer100: 28,
+    fatPer100: 0.3
+  },
+  {
+    name: "Arroz integral cocido",
+    category: "Carbohidratos",
+    servingLabel: "1 taza",
+    servingGrams: 160,
+    caloriesPer100: 111,
+    proteinPer100: 2.6,
+    carbsPer100: 23,
+    fatPer100: 0.9
+  },
+  {
+    name: "Fideos cocidos",
+    category: "Carbohidratos",
+    servingLabel: "1 plato",
+    servingGrams: 200,
+    caloriesPer100: 131,
+    proteinPer100: 5,
+    carbsPer100: 25,
+    fatPer100: 1.1
+  },
+  {
+    name: "Papa hervida",
+    category: "Carbohidratos",
+    servingLabel: "1 unidad mediana",
+    servingGrams: 150,
+    caloriesPer100: 87,
+    proteinPer100: 1.9,
+    carbsPer100: 20,
+    fatPer100: 0.1
+  },
+  {
+    name: "Batata hervida",
+    category: "Carbohidratos",
+    servingLabel: "1 unidad mediana",
+    servingGrams: 150,
+    caloriesPer100: 90,
+    proteinPer100: 2,
+    carbsPer100: 21,
+    fatPer100: 0.2
+  },
+  {
+    name: "Pan integral",
+    category: "Carbohidratos",
+    servingLabel: "1 rebanada",
+    servingGrams: 30,
+    caloriesPer100: 250,
+    proteinPer100: 11,
+    carbsPer100: 43,
+    fatPer100: 3.5
+  },
+  {
+    name: "Pan blanco (frances)",
+    category: "Carbohidratos",
+    servingLabel: "1 mignon",
+    servingGrams: 50,
+    caloriesPer100: 270,
+    proteinPer100: 9,
+    carbsPer100: 55,
+    fatPer100: 1.5
+  },
+  {
+    name: "Avena arrollada",
+    category: "Carbohidratos",
+    servingLabel: "1/2 taza",
+    servingGrams: 40,
+    caloriesPer100: 379,
+    proteinPer100: 13,
+    carbsPer100: 67,
+    fatPer100: 6.5
+  },
+  {
+    name: "Lentejas cocidas",
+    category: "Carbohidratos",
+    servingLabel: "1 taza",
+    servingGrams: 200,
+    caloriesPer100: 116,
+    proteinPer100: 9,
+    carbsPer100: 20,
+    fatPer100: 0.4
+  },
+  {
+    name: "Garbanzos cocidos",
+    category: "Carbohidratos",
+    servingLabel: "1 taza",
+    servingGrams: 160,
+    caloriesPer100: 164,
+    proteinPer100: 9,
+    carbsPer100: 27,
+    fatPer100: 2.6
+  },
+  {
+    name: "Quinoa cocida",
+    category: "Carbohidratos",
+    servingLabel: "1 taza",
+    servingGrams: 185,
+    caloriesPer100: 120,
+    proteinPer100: 4.4,
+    carbsPer100: 21,
+    fatPer100: 1.9
+  },
+  {
+    name: "Arepa / tortilla de maiz",
+    category: "Carbohidratos",
+    servingLabel: "1 unidad",
+    servingGrams: 60,
+    caloriesPer100: 218,
+    proteinPer100: 5.7,
+    carbsPer100: 45,
+    fatPer100: 2.9
+  },
+  // Frutas y verduras
+  {
+    name: "Banana",
+    category: "Frutas",
+    servingLabel: "1 unidad",
+    servingGrams: 120,
+    caloriesPer100: 89,
+    proteinPer100: 1.1,
+    carbsPer100: 23,
+    fatPer100: 0.3
+  },
+  {
+    name: "Manzana",
+    category: "Frutas",
+    servingLabel: "1 unidad",
+    servingGrams: 180,
+    caloriesPer100: 52,
+    proteinPer100: 0.3,
+    carbsPer100: 14,
+    fatPer100: 0.2
+  },
+  {
+    name: "Naranja",
+    category: "Frutas",
+    servingLabel: "1 unidad",
+    servingGrams: 150,
+    caloriesPer100: 47,
+    proteinPer100: 0.9,
+    carbsPer100: 12,
+    fatPer100: 0.1
+  },
+  {
+    name: "Frutillas",
+    category: "Frutas",
+    servingLabel: "1 taza",
+    servingGrams: 150,
+    caloriesPer100: 32,
+    proteinPer100: 0.7,
+    carbsPer100: 8,
+    fatPer100: 0.3
+  },
+  {
+    name: "Palta",
+    category: "Frutas",
+    servingLabel: "1/2 unidad",
+    servingGrams: 100,
+    caloriesPer100: 160,
+    proteinPer100: 2,
+    carbsPer100: 9,
+    fatPer100: 15
+  },
+  {
+    name: "Ensalada de hojas verdes",
+    category: "Verduras",
+    servingLabel: "1 plato",
+    servingGrams: 100,
+    caloriesPer100: 20,
+    proteinPer100: 1.5,
+    carbsPer100: 3,
+    fatPer100: 0.2
+  },
+  {
+    name: "Tomate",
+    category: "Verduras",
+    servingLabel: "1 unidad",
+    servingGrams: 120,
+    caloriesPer100: 18,
+    proteinPer100: 0.9,
+    carbsPer100: 3.9,
+    fatPer100: 0.2
+  },
+  {
+    name: "Zanahoria",
+    category: "Verduras",
+    servingLabel: "1 unidad",
+    servingGrams: 80,
+    caloriesPer100: 41,
+    proteinPer100: 0.9,
+    carbsPer100: 10,
+    fatPer100: 0.2
+  },
+  {
+    name: "Brocoli cocido",
+    category: "Verduras",
+    servingLabel: "1 taza",
+    servingGrams: 150,
+    caloriesPer100: 35,
+    proteinPer100: 2.4,
+    carbsPer100: 7,
+    fatPer100: 0.4
+  },
+  {
+    name: "Calabaza cocida",
+    category: "Verduras",
+    servingLabel: "1 taza",
+    servingGrams: 200,
+    caloriesPer100: 26,
+    proteinPer100: 1,
+    carbsPer100: 6.5,
+    fatPer100: 0.1
+  },
+  // Grasas y snacks
+  {
+    name: "Aceite de oliva",
+    category: "Grasas",
+    servingLabel: "1 cucharada",
+    servingGrams: 14,
+    caloriesPer100: 884,
+    proteinPer100: 0,
+    carbsPer100: 0,
+    fatPer100: 100
+  },
+  {
+    name: "Mani tostado",
+    category: "Grasas",
+    servingLabel: "1 punado",
+    servingGrams: 30,
+    caloriesPer100: 585,
+    proteinPer100: 26,
+    carbsPer100: 16,
+    fatPer100: 50
+  },
+  {
+    name: "Almendras",
+    category: "Grasas",
+    servingLabel: "1 punado",
+    servingGrams: 30,
+    caloriesPer100: 579,
+    proteinPer100: 21,
+    carbsPer100: 22,
+    fatPer100: 50
+  },
+  {
+    name: "Mantequilla de mani",
+    category: "Grasas",
+    servingLabel: "1 cucharada",
+    servingGrams: 16,
+    caloriesPer100: 588,
+    proteinPer100: 25,
+    carbsPer100: 20,
+    fatPer100: 50
+  },
+  {
+    name: "Chocolate amargo 70%",
+    category: "Snacks",
+    servingLabel: "2 cuadraditos",
+    servingGrams: 20,
+    caloriesPer100: 598,
+    proteinPer100: 7.8,
+    carbsPer100: 46,
+    fatPer100: 43
+  },
+  {
+    name: "Galletas de arroz",
+    category: "Snacks",
+    servingLabel: "1 unidad",
+    servingGrams: 9,
+    caloriesPer100: 387,
+    proteinPer100: 8,
+    carbsPer100: 82,
+    fatPer100: 2.8
+  },
+  // Suplementos y bebidas
+  {
+    name: "Proteina whey (polvo)",
+    category: "Suplementos",
+    servingLabel: "1 scoop",
+    servingGrams: 30,
+    caloriesPer100: 400,
+    proteinPer100: 80,
+    carbsPer100: 8,
+    fatPer100: 6
+  },
+  {
+    name: "Creatina (polvo)",
+    category: "Suplementos",
+    servingLabel: "1 scoop",
+    servingGrams: 5,
+    caloriesPer100: 0,
+    proteinPer100: 0,
+    carbsPer100: 0,
+    fatPer100: 0
+  },
+  {
+    name: "Gaseosa comun",
+    category: "Bebidas",
+    servingLabel: "1 vaso",
+    servingGrams: 250,
+    caloriesPer100: 42,
+    proteinPer100: 0,
+    carbsPer100: 10.6,
+    fatPer100: 0
+  },
+  {
+    name: "Jugo de naranja exprimido",
+    category: "Bebidas",
+    servingLabel: "1 vaso",
+    servingGrams: 250,
+    caloriesPer100: 45,
+    proteinPer100: 0.7,
+    carbsPer100: 10,
+    fatPer100: 0.2
+  },
+  {
+    name: "Cerveza",
+    category: "Bebidas",
+    servingLabel: "1 vaso",
+    servingGrams: 250,
+    caloriesPer100: 43,
+    proteinPer100: 0.5,
+    carbsPer100: 3.6,
+    fatPer100: 0
+  }
+];
+
+async function seedFoods(): Promise<void> {
+  let created = 0;
+  for (const item of foods) {
+    const existing = await prisma.foodItem.findFirst({
+      where: { name: item.name, scope: ExerciseScope.GLOBAL }
+    });
+    if (existing) continue;
+
+    await prisma.foodItem.create({
+      data: {
+        organizationId: null,
+        scope: ExerciseScope.GLOBAL,
+        name: item.name,
+        category: item.category,
+        servingLabel: item.servingLabel ?? null,
+        servingGrams: item.servingGrams ?? null,
+        caloriesPer100: item.caloriesPer100,
+        proteinPer100: item.proteinPer100,
+        carbsPer100: item.carbsPer100,
+        fatPer100: item.fatPer100
+      }
+    });
+    created += 1;
+  }
+  console.log(`Catalogo de alimentos: ${foods.length} disponibles (${created} nuevos).`);
+}
+
 async function main(): Promise<void> {
   const idByName = await seedExercises();
   await seedTemplates(idByName);
+  await seedFoods();
 }
 
 main()

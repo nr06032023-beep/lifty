@@ -2,6 +2,7 @@ import { execSync } from "node:child_process";
 
 const target = process.env.SERVICE_TARGET;
 
+/** @param {string} command */
 function run(command) {
   execSync(command, { stdio: "inherit", shell: true });
 }

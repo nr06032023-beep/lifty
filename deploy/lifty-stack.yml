@@ -1,0 +1,79 @@
+# Stack de Docker Swarm para Lifty en el VPS (Easypanel + Traefik).
+# - No publica 80/443: el ruteo lo hace el Traefik de Easypanel.
+# - Hostnames vía nip.io (resuelven a la IP del VPS sin configurar DNS y sin el
+#   bloqueo de DNS que tiene sslip.io en algunas redes).
+# - Los labels de Traefik van a nivel CONTENEDOR (no deploy.labels): este Traefik
+#   corre con providers.docker (no el provider swarm), que lee labels de contenedor.
+# - Postgres queda en una red interna, sin exponerse.
+#
+# Deploy:  PG_PASSWORD=xxx docker stack deploy -c deploy/lifty-stack.yml --resolve-image never lifty
+version: "3.8"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: lifty
+      POSTGRES_PASSWORD: ${PG_PASSWORD}
+      POSTGRES_DB: lifty
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - internal
+    deploy:
+      restart_policy:
+        condition: any
+
+  backend:
+    image: lifty:latest
+    environment:
+      SERVICE_TARGET: backend
+      PORT: "3000"
+      NODE_ENV: production
+      DATABASE_URL: postgresql://lifty:${PG_PASSWORD}@postgres:5432/lifty?schema=public
+      CORS_ORIGIN: https://lifty.169.58.6.207.nip.io
+      PUBLIC_APP_URL: https://lifty.169.58.6.207.nip.io
+      REQUIRE_HTTPS: "false"
+      RATE_LIMIT_MAX: "5000"
+      RATE_LIMIT_WINDOW_MS: "60000"
+    networks:
+      - internal
+      - easypanel
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=easypanel
+      - traefik.http.routers.lifty-api.rule=Host(`api.lifty.169.58.6.207.nip.io`)
+      - traefik.http.routers.lifty-api.entrypoints=https
+      - traefik.http.routers.lifty-api.tls.certresolver=letsencrypt
+      - traefik.http.services.lifty-api.loadbalancer.server.port=3000
+    deploy:
+      restart_policy:
+        condition: any
+
+  web:
+    image: lifty:latest
+    environment:
+      SERVICE_TARGET: web
+      PORT: "4173"
+      PREVIEW_ALLOWED_HOSTS: lifty.169.58.6.207.nip.io
+    networks:
+      - easypanel
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=easypanel
+      - traefik.http.routers.lifty-web.rule=Host(`lifty.169.58.6.207.nip.io`)
+      - traefik.http.routers.lifty-web.entrypoints=https
+      - traefik.http.routers.lifty-web.tls.certresolver=letsencrypt
+      - traefik.http.services.lifty-web.loadbalancer.server.port=4173
+    deploy:
+      restart_policy:
+        condition: any
+
+volumes:
+  pgdata:
+
+networks:
+  internal:
+    driver: overlay
+  easypanel:
+    external: true

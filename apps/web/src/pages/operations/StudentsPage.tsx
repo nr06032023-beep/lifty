@@ -1,8 +1,11 @@
 import type { FormEvent } from "react";
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 
 import { Badge } from "../../shared/components/Badge";
 import { Input } from "../../shared/components/Input";
+import { KpiCard } from "../../shared/components/KpiCard";
+import { MemberCell } from "../../shared/components/MemberCell";
 import { Select } from "../../shared/components/Select";
 import { Table } from "../../shared/components/Table";
 import { getFormString } from "../../shared/forms/form-data";
@@ -10,14 +13,17 @@ import { apiClient } from "../../shared/http/http-client";
 import type { Student } from "./operations-types";
 import { useCurrentOrganization } from "./use-current-organization";
 
-type PagedStudents = { data: Student[]; total: number; page: number; limit: number };
+type StudentRow = Student & { hasAccess?: boolean };
+type PagedStudents = { data: StudentRow[]; total: number; page: number; limit: number };
 
 export function StudentsPage(): React.ReactElement {
   const organization = useCurrentOrganization();
-  const [students, setStudents] = useState<Student[]>([]);
+  const [students, setStudents] = useState<StudentRow[]>([]);
   const [total, setTotal] = useState(0);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
+  const [withAccess, setWithAccess] = useState(false);
+  const [formError, setFormError] = useState("");
 
   useEffect(() => {
     if (!organization) return;
@@ -36,15 +42,43 @@ export function StudentsPage(): React.ReactElement {
     event.preventDefault();
     if (!organization) return;
     const form = new FormData(event.currentTarget);
-    await apiClient.post("/operations/students", {
-      organizationId: organization.id,
-      firstName: getFormString(form, "firstName"),
-      lastName: getFormString(form, "lastName"),
-      email: getFormString(form, "email"),
-      phone: getFormString(form, "phone"),
-      status: getFormString(form, "status")
-    });
-    event.currentTarget.reset();
+    const email = getFormString(form, "email");
+    const password = getFormString(form, "accessPassword");
+    setFormError("");
+    if (withAccess && !email) {
+      setFormError("Para crear acceso al portal el alumno necesita un email.");
+      return;
+    }
+    try {
+      await apiClient.post("/operations/students", {
+        organizationId: organization.id,
+        firstName: getFormString(form, "firstName"),
+        lastName: getFormString(form, "lastName"),
+        email: email || undefined,
+        phone: getFormString(form, "phone") || undefined,
+        status: getFormString(form, "status"),
+        ...(withAccess ? { createAccess: true, accessPassword: password } : {})
+      });
+      event.currentTarget.reset();
+      setWithAccess(false);
+      setQuery((value) => `${value}`);
+    } catch {
+      setFormError(
+        "No se pudo crear el alumno. Si activaste el acceso, verifica que el email no este en uso y la contrasena tenga 8+ caracteres."
+      );
+    }
+  }
+
+  async function removeStudent(student: StudentRow): Promise<void> {
+    if (!organization) return;
+    if (
+      !window.confirm(
+        `Dar de baja a ${student.firstName} ${student.lastName}? Queda archivado, no se borra su historial.`
+      )
+    ) {
+      return;
+    }
+    await apiClient.delete(`/operations/students/${student.id}?organizationId=${organization.id}`);
     setQuery((value) => `${value}`);
   }
 
@@ -56,7 +90,8 @@ export function StudentsPage(): React.ReactElement {
           <div>
             <h1>Alumnos</h1>
             <p className="section-copy">
-              Busqueda rapida, estado de actividad y alta operativa para recepcion y administracion.
+              El centro del sistema: entra al perfil de cada alumno para ver su rutina, sesiones,
+              progreso, nutricion y evaluaciones.
             </p>
           </div>
           <div className="action-row">
@@ -75,52 +110,25 @@ export function StudentsPage(): React.ReactElement {
         </div>
       </div>
       <div className="kpi-grid">
-        <article className="kpi-card">
-          <div className="kpi-card__top">
-            <span className="kpi-icon material-symbols-outlined">groups</span>
-            <span className="kpi-trend">Directorio</span>
-          </div>
-          <div>
-            <p className="kpi-label">Total alumnos</p>
-            <p className="kpi-value">{total}</p>
-          </div>
-        </article>
-        <article className="kpi-card">
-          <div className="kpi-card__top">
-            <span className="kpi-icon material-symbols-outlined">check_circle</span>
-            <span className="kpi-trend">Activo</span>
-          </div>
-          <div>
-            <p className="kpi-label">Activos</p>
-            <p className="kpi-value">
-              {students.filter((student) => student.status === "ACTIVE").length}
-            </p>
-          </div>
-        </article>
-        <article className="kpi-card">
-          <div className="kpi-card__top">
-            <span className="kpi-icon material-symbols-outlined">pause_circle</span>
-            <span className="kpi-trend">Riesgo</span>
-          </div>
-          <div>
-            <p className="kpi-label">Suspendidos</p>
-            <p className="kpi-value">
-              {students.filter((student) => student.status === "SUSPENDED").length}
-            </p>
-          </div>
-        </article>
-        <article className="kpi-card">
-          <div className="kpi-card__top">
-            <span className="kpi-icon material-symbols-outlined">bolt</span>
-            <span className="kpi-trend">Baja</span>
-          </div>
-          <div>
-            <p className="kpi-label">Bajas</p>
-            <p className="kpi-value">
-              {students.filter((student) => student.status === "DROPPED").length}
-            </p>
-          </div>
-        </article>
+        <KpiCard icon="groups" trend="Directorio" label="Total alumnos" value={total} />
+        <KpiCard
+          icon="check_circle"
+          trend="Activo"
+          label="Activos"
+          value={students.filter((student) => student.status === "ACTIVE").length}
+        />
+        <KpiCard
+          icon="pause_circle"
+          trend="Riesgo"
+          label="Suspendidos"
+          value={students.filter((student) => student.status === "SUSPENDED").length}
+        />
+        <KpiCard
+          icon="smartphone"
+          trend="Portal"
+          label="Con acceso al portal"
+          value={students.filter((student) => student.hasAccess).length}
+        />
       </div>
 
       <section className="table-panel">
@@ -145,24 +153,29 @@ export function StudentsPage(): React.ReactElement {
             </button>
           </div>
         </div>
-        <Table columns={["Alumno", "Email", "Telefono", "Estado"]}>
+        <Table columns={["Alumno", "Email", "Telefono", "Portal", "Estado", ""]}>
           {students.map((student) => (
             <tr key={student.id}>
               <td>
-                <div className="member-cell">
-                  <span className="avatar">
-                    {student.firstName.at(0)}
-                    {student.lastName.at(0)}
-                  </span>
-                  <strong>
-                    {student.firstName} {student.lastName}
-                  </strong>
-                </div>
+                <Link to={`/students/${student.id}`}>
+                  <MemberCell firstName={student.firstName} lastName={student.lastName} />
+                </Link>
               </td>
               <td>{student.email ?? "-"}</td>
               <td>{student.phone ?? "-"}</td>
+              <td>{student.hasAccess ? <Badge>Con acceso</Badge> : <Badge>Sin acceso</Badge>}</td>
               <td>
                 <Badge>{student.status}</Badge>
+              </td>
+              <td>
+                <div className="subtle-actions">
+                  <Link className="button-link secondary" to={`/students/${student.id}`}>
+                    Ver perfil
+                  </Link>
+                  <button type="button" onClick={() => void removeStudent(student)}>
+                    Dar de baja
+                  </button>
+                </div>
               </td>
             </tr>
           ))}
@@ -170,11 +183,11 @@ export function StudentsPage(): React.ReactElement {
       </section>
 
       <details className="quick-form">
-        <summary>Alta express de alumno</summary>
+        <summary>Alta de alumno</summary>
         <form className="form-grid" onSubmit={(event) => void create(event)}>
           <Input label="Nombre" name="firstName" required />
           <Input label="Apellido" name="lastName" required />
-          <Input label="Email" name="email" />
+          <Input label="Email" name="email" type="email" required={withAccess} />
           <Input label="Telefono" name="phone" />
           <Select
             label="Estado"
@@ -186,6 +199,23 @@ export function StudentsPage(): React.ReactElement {
               { label: "Baja", value: "DROPPED" }
             ]}
           />
+          <label>
+            <input
+              checked={withAccess}
+              onChange={(event) => setWithAccess(event.target.checked)}
+              type="checkbox"
+            />{" "}
+            Crear acceso al portal del alumno
+          </label>
+          {withAccess ? (
+            <Input
+              label="Contrasena del portal (minimo 8 caracteres)"
+              name="accessPassword"
+              minLength={8}
+              required
+            />
+          ) : null}
+          {formError ? <p className="section-copy">{formError}</p> : null}
           <div className="form-actions">
             <button type="submit">Crear alumno</button>
           </div>

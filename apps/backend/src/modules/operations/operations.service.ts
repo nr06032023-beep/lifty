@@ -1,17 +1,26 @@
-import { Inject, Injectable, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException
+} from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 
 import { AuditService } from "../core/audit/audit.service.js";
+import { hashPassword } from "../core/auth/auth-tokens.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import type {
   CreateAttendanceDto,
   CreateNotificationDto,
-  CreateOperationalEventDto,
   CreatePlanDto,
   CreateStudentDto,
   CreateStudentMembershipDto,
   CreateTrainerDto,
+  ScheduleEventDto,
+  StudentAccessDto,
   UpdatePlanDto,
+  UpdateScheduleEventDto,
   UpdateStudentDto,
   UpdateTrainerDto,
   UpsertBusinessSettingsDto
@@ -44,9 +53,9 @@ export class OperationsService {
   ) {}
 
   async createStudent(input: CreateStudentDto) {
-    const student = await this.prisma.student.create({
-      data: this.studentData(input)
-    });
+    const student = input.createAccess
+      ? await this.createStudentWithAccess(input)
+      : await this.prisma.student.create({ data: this.studentData(input) });
     await this.audit.record({
       organizationId: student.organizationId,
       action: "student.created",
@@ -61,6 +70,180 @@ export class OperationsService {
       entityId: student.id
     });
     return student;
+  }
+
+  /**
+   * Alta de alumno con acceso al portal: crea (o vincula) el User con contraseña
+   * y la Membership STUDENT en la misma transacción, para que el student-login
+   * y el OrganizationGuard funcionen desde el primer momento.
+   */
+  private async createStudentWithAccess(input: CreateStudentDto) {
+    const email = input.email?.trim().toLowerCase();
+    if (!email) {
+      throw new BadRequestException("Email is required to create portal access.");
+    }
+    if (!input.accessPassword || input.accessPassword.length < 8) {
+      throw new BadRequestException("Portal password must be at least 8 characters long.");
+    }
+    const passwordHash = await hashPassword(input.accessPassword);
+
+    return this.prisma.$transaction(async (tx) => {
+      const user = await this.ensureStudentUser(tx, {
+        organizationId: input.organizationId,
+        email,
+        firstName: input.firstName,
+        lastName: input.lastName,
+        phone: input.phone ?? null,
+        passwordHash
+      });
+      return tx.student.create({
+        data: { ...this.studentData(input), email, userId: user.id }
+      });
+    });
+  }
+
+  /** Habilita acceso al portal para un alumno ya existente. */
+  async createStudentAccess(id: string, input: StudentAccessDto) {
+    const student = await this.getStudent(id, input.organizationId);
+    const email = student.email?.trim().toLowerCase();
+    if (!email) {
+      throw new BadRequestException("The student needs an email before enabling portal access.");
+    }
+    if (!input.password || input.password.length < 8) {
+      throw new BadRequestException("Portal password must be at least 8 characters long.");
+    }
+    const passwordHash = await hashPassword(input.password);
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const user = await this.ensureStudentUser(tx, {
+        organizationId: student.organizationId,
+        email,
+        firstName: student.firstName,
+        lastName: student.lastName,
+        phone: student.phone,
+        passwordHash
+      });
+      return tx.student.update({ where: { id: student.id }, data: { userId: user.id } });
+    });
+    await this.audit.record({
+      organizationId: student.organizationId,
+      action: "student.accessCreated",
+      entityType: "Student",
+      entityId: student.id
+    });
+    return { ...updated, hasAccess: true };
+  }
+
+  /** Resetea la contraseña del portal del alumno y revoca sus sesiones activas. */
+  async resetStudentPassword(id: string, input: StudentAccessDto) {
+    const student = await this.getStudent(id, input.organizationId);
+    if (!student.userId) {
+      throw new BadRequestException("The student does not have portal access yet.");
+    }
+    if (!input.password || input.password.length < 8) {
+      throw new BadRequestException("Portal password must be at least 8 characters long.");
+    }
+    const passwordHash = await hashPassword(input.password);
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: student.userId },
+        data: { passwordHash, status: "ACTIVE" }
+      }),
+      this.prisma.authSession.updateMany({
+        where: { userId: student.userId, revokedAt: null },
+        data: { revokedAt: new Date() }
+      })
+    ]);
+    await this.audit.record({
+      organizationId: student.organizationId,
+      action: "student.passwordReset",
+      entityType: "Student",
+      entityId: student.id
+    });
+    return { success: true };
+  }
+
+  /**
+   * Crea o vincula el User de portal de un alumno dentro de una transacción.
+   * Rechaza emails que ya pertenecen al staff o a un alumno de otra organización
+   * (evita pisar la contraseña de una cuenta ajena).
+   */
+  private async ensureStudentUser(
+    tx: Prisma.TransactionClient,
+    params: {
+      organizationId: string;
+      email: string;
+      firstName: string;
+      lastName: string;
+      phone: string | null;
+      passwordHash: string;
+    }
+  ) {
+    const existing = await tx.user.findUnique({
+      where: { email: params.email },
+      include: { memberships: true }
+    });
+
+    if (!existing) {
+      const user = await tx.user.create({
+        data: {
+          firstName: params.firstName,
+          lastName: params.lastName,
+          email: params.email,
+          phone: params.phone,
+          passwordHash: params.passwordHash,
+          status: "ACTIVE"
+        }
+      });
+      await tx.membership.create({
+        data: {
+          organizationId: params.organizationId,
+          userId: user.id,
+          role: "STUDENT",
+          status: "ACTIVE"
+        }
+      });
+      return user;
+    }
+
+    if (
+      existing.systemRole === "SUPER_ADMIN" ||
+      existing.memberships.some((membership) => membership.role !== "STUDENT")
+    ) {
+      throw new ConflictException("That email is already registered with a staff role.");
+    }
+    const linkedElsewhere = await tx.student.findFirst({
+      where: {
+        userId: existing.id,
+        organizationId: { not: params.organizationId },
+        deletedAt: null
+      },
+      select: { id: true }
+    });
+    if (linkedElsewhere) {
+      throw new ConflictException("That email already belongs to a student in another gym.");
+    }
+
+    await tx.user.update({
+      where: { id: existing.id },
+      data: { passwordHash: params.passwordHash, status: "ACTIVE" }
+    });
+    const membership = existing.memberships.find(
+      (item) => item.organizationId === params.organizationId
+    );
+    if (!membership) {
+      await tx.membership.create({
+        data: {
+          organizationId: params.organizationId,
+          userId: existing.id,
+          role: "STUDENT",
+          status: "ACTIVE"
+        }
+      });
+    } else if (membership.status !== "ACTIVE") {
+      await tx.membership.update({ where: { id: membership.id }, data: { status: "ACTIVE" } });
+    }
+    return existing;
   }
 
   async listStudents(
@@ -85,23 +268,53 @@ export class OperationsService {
       this.prisma.student.findMany({ where, orderBy: { createdAt: "desc" }, skip, take }),
       this.prisma.student.count({ where })
     ]);
-    return { data, total, page: p, limit: l };
+    return {
+      data: data.map((student) => ({ ...student, hasAccess: student.userId != null })),
+      total,
+      page: p,
+      limit: l
+    };
   }
 
-  async getStudent(id: string) {
+  async getStudent(id: string, organizationId: string) {
+    if (!organizationId) {
+      throw new BadRequestException("organizationId is required.");
+    }
     const student = await this.prisma.student.findFirst({
-      where: { id, deletedAt: null },
+      where: { id, organizationId, deletedAt: null },
       include: {
-        memberships: { include: { plan: true } },
-        attendances: { orderBy: { occurredAt: "desc" }, take: 20 }
+        memberships: { include: { plan: true }, orderBy: { expiresAt: "desc" }, take: 5 },
+        attendances: { orderBy: { occurredAt: "desc" }, take: 20 },
+        routineAssignments: {
+          where: { status: "ACTIVE" },
+          include: { routine: true },
+          orderBy: { createdAt: "desc" },
+          take: 1
+        },
+        nutritionAssignments: {
+          where: { status: "ACTIVE" },
+          include: { nutritionPlan: true },
+          orderBy: { assignedAt: "desc" },
+          take: 1
+        },
+        workoutSessions: {
+          orderBy: { startedAt: "desc" },
+          take: 5,
+          include: { _count: { select: { sets: true } } }
+        },
+        fitnessGoals: {
+          where: { status: "ACTIVE" },
+          orderBy: { createdAt: "desc" },
+          take: 5
+        }
       }
     });
     if (!student) throw new NotFoundException("Student was not found.");
-    return student;
+    return { ...student, hasAccess: student.userId != null };
   }
 
-  async updateStudent(id: string, input: UpdateStudentDto) {
-    await this.getStudent(id);
+  async updateStudent(id: string, organizationId: string, input: UpdateStudentDto) {
+    await this.getStudent(id, organizationId);
     const student = await this.prisma.student.update({
       where: { id },
       data: this.studentData(input)
@@ -124,8 +337,8 @@ export class OperationsService {
     return student;
   }
 
-  async deleteStudent(id: string) {
-    await this.getStudent(id);
+  async deleteStudent(id: string, organizationId: string) {
+    await this.getStudent(id, organizationId);
     const student = await this.prisma.student.update({
       where: { id },
       data: { deletedAt: new Date(), status: "ARCHIVED" }
@@ -329,24 +542,66 @@ export class OperationsService {
     return { data, total, page: p, limit: l };
   }
 
-  async createEvent(input: CreateOperationalEventDto) {
-    return this.prisma.operationalEvent.create({
+  // ─── Agenda del gimnasio (clases, turnos, evaluaciones) ────────────────────
+
+  async createScheduleEvent(input: ScheduleEventDto) {
+    return this.prisma.scheduleEvent.create({
       data: {
-        ...input,
+        organizationId: input.organizationId,
+        trainerId: input.trainerId ?? null,
+        branchId: input.branchId ?? null,
+        type: input.type,
+        title: input.title,
+        capacity: input.capacity ?? null,
         startsAt: new Date(input.startsAt),
-        endsAt: input.endsAt ? new Date(input.endsAt) : null
-      }
+        endsAt: new Date(input.endsAt),
+        notes: input.notes ?? null
+      },
+      include: { trainer: true }
     });
   }
 
-  async listEvents(organizationId: string, page?: string, limit?: string) {
-    const { skip, take, page: p, limit: l } = parsePage(page, limit);
-    const where: Prisma.OperationalEventWhereInput = { organizationId };
-    const [data, total] = await Promise.all([
-      this.prisma.operationalEvent.findMany({ where, orderBy: { startsAt: "asc" }, skip, take }),
-      this.prisma.operationalEvent.count({ where })
-    ]);
-    return { data, total, page: p, limit: l };
+  async listScheduleEvents(organizationId: string, from?: string, to?: string) {
+    const where: Prisma.ScheduleEventWhereInput = { organizationId };
+    if (from || to) {
+      where.startsAt = {
+        ...(from ? { gte: new Date(from) } : {}),
+        ...(to ? { lte: new Date(to) } : {})
+      };
+    }
+    return this.prisma.scheduleEvent.findMany({
+      where,
+      include: { trainer: true },
+      orderBy: { startsAt: "asc" }
+    });
+  }
+
+  async updateScheduleEvent(id: string, input: UpdateScheduleEventDto) {
+    const existing = await this.prisma.scheduleEvent.findFirst({
+      where: { id, organizationId: input.organizationId }
+    });
+    if (!existing) throw new NotFoundException("Schedule event was not found.");
+
+    const data: Prisma.ScheduleEventUncheckedUpdateInput = {};
+    if (input.trainerId !== undefined) data.trainerId = input.trainerId || null;
+    if (input.type !== undefined) data.type = input.type;
+    if (input.title !== undefined) data.title = input.title;
+    if (input.capacity !== undefined) data.capacity = input.capacity;
+    if (input.startsAt !== undefined) data.startsAt = new Date(input.startsAt);
+    if (input.endsAt !== undefined) data.endsAt = new Date(input.endsAt);
+    if (input.notes !== undefined) data.notes = input.notes;
+    if (input.status !== undefined) data.status = input.status;
+
+    return this.prisma.scheduleEvent.update({ where: { id }, data, include: { trainer: true } });
+  }
+
+  async deleteScheduleEvent(id: string, organizationId: string) {
+    const existing = await this.prisma.scheduleEvent.findFirst({
+      where: { id, organizationId }
+    });
+    if (!existing) throw new NotFoundException("Schedule event was not found.");
+    await this.prisma.scheduleEvent.delete({ where: { id } });
+    return { success: true };
   }
 
   async createNotification(input: CreateNotificationDto) {

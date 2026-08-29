@@ -56,30 +56,32 @@ export function TrainerPanelPage(): React.ReactElement {
         <section className="glass-panel">
           <div className="panel-header">
             <h2>Alumnos</h2>
-            <Link className="button-link secondary" to="/routine-assignments">
+            <Link className="button-link secondary" to="/routines">
               Asignar rutina
             </Link>
           </div>
           {panel?.students.length ? (
             <div className="session-list">
               {panel.students.map((student) => (
-                <article className="session-row" key={student.id}>
-                  <span className="session-time">
-                    <strong>
-                      {student.firstName.at(0)}
-                      {student.lastName.at(0)}
-                    </strong>
-                    <small>Alumno</small>
-                  </span>
-                  <span className="session-divider" />
-                  <span>
-                    <strong>
-                      {student.firstName} {student.lastName}
-                    </strong>
-                    <small>Rutinas, cargas, reps, peso y progreso asociados al perfil.</small>
-                  </span>
-                  <span className="material-symbols-outlined">monitoring</span>
-                </article>
+                <Link key={student.id} to={`/students/${student.id}`}>
+                  <article className="session-row">
+                    <span className="session-time">
+                      <strong>
+                        {student.firstName.at(0)}
+                        {student.lastName.at(0)}
+                      </strong>
+                      <small>Alumno</small>
+                    </span>
+                    <span className="session-divider" />
+                    <span>
+                      <strong>
+                        {student.firstName} {student.lastName}
+                      </strong>
+                      <small>Ver perfil: rutina, sesiones, progreso y evaluaciones.</small>
+                    </span>
+                    <span className="material-symbols-outlined">monitoring</span>
+                  </article>
+                </Link>
               ))}
             </div>
           ) : (

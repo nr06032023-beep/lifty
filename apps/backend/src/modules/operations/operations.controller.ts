@@ -1,15 +1,28 @@
-import { Body, Controller, Delete, Get, Inject, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Inject,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards
+} from "@nestjs/common";
 
 import { OrganizationGuard } from "../core/auth/organization.guard.js";
 import type {
   CreateAttendanceDto,
   CreateNotificationDto,
-  CreateOperationalEventDto,
   CreatePlanDto,
   CreateStudentDto,
   CreateStudentMembershipDto,
   CreateTrainerDto,
+  ScheduleEventDto,
+  StudentAccessDto,
   UpdatePlanDto,
+  UpdateScheduleEventDto,
   UpdateStudentDto,
   UpdateTrainerDto,
   UpsertBusinessSettingsDto
@@ -38,18 +51,32 @@ export class OperationsController {
   }
 
   @Get("students/:id")
-  getStudent(@Param("id") id: string) {
-    return this.operations.getStudent(id);
+  getStudent(@Param("id") id: string, @Query("organizationId") organizationId: string) {
+    return this.operations.getStudent(id, organizationId);
   }
 
   @Patch("students/:id")
-  updateStudent(@Param("id") id: string, @Body() input: UpdateStudentDto) {
-    return this.operations.updateStudent(id, input);
+  updateStudent(
+    @Param("id") id: string,
+    @Query("organizationId") organizationId: string,
+    @Body() input: UpdateStudentDto
+  ) {
+    return this.operations.updateStudent(id, organizationId, input);
   }
 
   @Delete("students/:id")
-  deleteStudent(@Param("id") id: string) {
-    return this.operations.deleteStudent(id);
+  deleteStudent(@Param("id") id: string, @Query("organizationId") organizationId: string) {
+    return this.operations.deleteStudent(id, organizationId);
+  }
+
+  @Post("students/:id/access")
+  createStudentAccess(@Param("id") id: string, @Body() input: StudentAccessDto) {
+    return this.operations.createStudentAccess(id, input);
+  }
+
+  @Post("students/:id/reset-password")
+  resetStudentPassword(@Param("id") id: string, @Body() input: StudentAccessDto) {
+    return this.operations.resetStudentPassword(id, input);
   }
 
   @Post("trainers")
@@ -131,18 +158,28 @@ export class OperationsController {
     return this.operations.listAttendances(organizationId, studentId, date, page, limit);
   }
 
-  @Post("events")
-  createEvent(@Body() input: CreateOperationalEventDto) {
-    return this.operations.createEvent(input);
+  @Post("schedule-events")
+  createScheduleEvent(@Body() input: ScheduleEventDto) {
+    return this.operations.createScheduleEvent(input);
   }
 
-  @Get("events")
-  listEvents(
+  @Get("schedule-events")
+  listScheduleEvents(
     @Query("organizationId") organizationId: string,
-    @Query("page") page?: string,
-    @Query("limit") limit?: string
+    @Query("from") from?: string,
+    @Query("to") to?: string
   ) {
-    return this.operations.listEvents(organizationId, page, limit);
+    return this.operations.listScheduleEvents(organizationId, from, to);
+  }
+
+  @Patch("schedule-events/:id")
+  updateScheduleEvent(@Param("id") id: string, @Body() input: UpdateScheduleEventDto) {
+    return this.operations.updateScheduleEvent(id, input);
+  }
+
+  @Delete("schedule-events/:id")
+  deleteScheduleEvent(@Param("id") id: string, @Query("organizationId") organizationId: string) {
+    return this.operations.deleteScheduleEvent(id, organizationId);
   }
 
   @Post("notifications")

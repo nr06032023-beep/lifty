@@ -76,6 +76,14 @@ export function ExerciseLibraryPage(): React.ReactElement {
       setSavingMedia(false);
     }
   }
+
+  async function archiveExercise(item: Exercise): Promise<void> {
+    if (!window.confirm(`Archivar "${item.name}"? Deja de estar disponible para nuevas rutinas.`)) {
+      return;
+    }
+    await apiClient.patch(`/training/exercises/${item.id}/archive`, {});
+    setItems((current) => current.filter((exercise) => exercise.id !== item.id));
+  }
   return (
     <section className="page-surface">
       <div className="surface-hero">
@@ -202,6 +210,16 @@ export function ExerciseLibraryPage(): React.ReactElement {
                         onClick={() => startEditingMedia(item)}
                       >
                         <span className="material-symbols-outlined">edit</span>
+                      </button>
+                    ) : null}
+                    {item.scope === "ORGANIZATION" ? (
+                      <button
+                        className="icon-button"
+                        type="button"
+                        title="Archivar ejercicio"
+                        onClick={() => void archiveExercise(item)}
+                      >
+                        <span className="material-symbols-outlined">archive</span>
                       </button>
                     ) : null}
                   </div>

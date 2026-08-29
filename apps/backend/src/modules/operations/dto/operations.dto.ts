@@ -6,7 +6,8 @@ import {
   IsOptional,
   IsString,
   MaxLength,
-  Min
+  Min,
+  MinLength
 } from "class-validator";
 
 export enum StudentStatusDto {
@@ -41,14 +42,6 @@ export enum AttendanceMethodDto {
   RECEPTION = "RECEPTION"
 }
 
-export enum OperationalEventTypeDto {
-  STUDENT_CREATED = "STUDENT_CREATED",
-  MEMBERSHIP_EXPIRATION = "MEMBERSHIP_EXPIRATION",
-  APPOINTMENT = "APPOINTMENT",
-  INTERNAL_EVENT = "INTERNAL_EVENT",
-  REMINDER = "REMINDER"
-}
-
 export class CreateStudentDto {
   @IsString()
   organizationId!: string;
@@ -79,9 +72,27 @@ export class CreateStudentDto {
   @IsString()
   @MaxLength(1000)
   notes?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  createAccess?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(8)
+  accessPassword?: string;
 }
 
 export class UpdateStudentDto extends CreateStudentDto {}
+
+export class StudentAccessDto {
+  @IsString()
+  organizationId!: string;
+
+  @IsString()
+  @MinLength(8)
+  password!: string;
+}
 
 export class CreateTrainerDto {
   @IsString()
@@ -213,26 +224,81 @@ export class CreateAttendanceDto {
   notes?: string;
 }
 
-export class CreateOperationalEventDto {
+export enum ScheduleEventTypeDto {
+  GROUP_CLASS = "GROUP_CLASS",
+  PERSONAL_TRAINING = "PERSONAL_TRAINING",
+  PHYSICAL_ASSESSMENT = "PHYSICAL_ASSESSMENT",
+  BLOCKED_TIME = "BLOCKED_TIME"
+}
+
+export class ScheduleEventDto {
   @IsString()
   organizationId!: string;
 
-  @IsEnum(OperationalEventTypeDto)
-  type!: OperationalEventTypeDto;
+  @IsOptional()
+  @IsString()
+  trainerId?: string;
+
+  @IsOptional()
+  @IsString()
+  branchId?: string;
+
+  @IsEnum(ScheduleEventTypeDto)
+  type!: ScheduleEventTypeDto;
 
   @IsString()
   title!: string;
 
   @IsOptional()
-  @IsString()
-  description?: string;
+  @IsInt()
+  capacity?: number;
 
   @IsISO8601()
   startsAt!: string;
 
+  @IsISO8601()
+  endsAt!: string;
+
+  @IsOptional()
+  @IsString()
+  notes?: string;
+}
+
+export class UpdateScheduleEventDto {
+  @IsString()
+  organizationId!: string;
+
+  @IsOptional()
+  @IsString()
+  trainerId?: string;
+
+  @IsOptional()
+  @IsEnum(ScheduleEventTypeDto)
+  type?: ScheduleEventTypeDto;
+
+  @IsOptional()
+  @IsString()
+  title?: string;
+
+  @IsOptional()
+  @IsInt()
+  capacity?: number;
+
+  @IsOptional()
+  @IsISO8601()
+  startsAt?: string;
+
   @IsOptional()
   @IsISO8601()
   endsAt?: string;
+
+  @IsOptional()
+  @IsString()
+  notes?: string;
+
+  @IsOptional()
+  @IsString()
+  status?: string;
 }
 
 export class CreateNotificationDto {

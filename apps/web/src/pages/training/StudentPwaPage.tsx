@@ -1,200 +1,172 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-
 import { useStudentAuth } from "../../features/student/StudentAuthProvider";
-import { Card } from "../../shared/components/Card";
-import { EmptyState } from "../../shared/components/EmptyState";
 import { studentApiClient } from "../../shared/http/http-client";
-import type { Assignment, Exercise, PagedResult, RoutineVersionDetail } from "./training-types";
+import type { Assignment, PagedResult, Workout } from "./training-types";
 import { unwrapPaged } from "./training-types";
 
-type ProgressSnapshot = {
-  periodComparison?: {
-    current: { workouts: number; totalMinutes: number; totalVolume: number };
-  };
-};
-
-// Icono decorativo por categoria de ejercicio. Es solo un placeholder visual:
-// cuando un ejercicio tenga imageUrl cargado (ver biblioteca de ejercicios),
-// la miniatura usa esa foto en lugar del icono.
-const CATEGORY_ICONS: Record<string, string> = {
-  Empuje: "fitness_center",
-  Traccion: "sync_alt",
-  Pierna: "directions_walk",
-  Hombro: "accessibility_new",
-  Brazo: "fitness_center",
-  Core: "self_improvement",
-  Cardio: "directions_run"
-};
-
-function iconForCategory(category: string): string {
-  return CATEGORY_ICONS[category] ?? "fitness_center";
-}
+type Metric = { id: string; bodyWeight?: number | null; recordedAt: string };
+type Progress = { completedWorkouts: number; metrics: Metric[] };
+const DAYS = ["L", "M", "M", "J", "V", "S", "D"];
+const mondayIndex = (day: number): number => (day === 0 ? 6 : day - 1);
 
 export function StudentPwaPage(): React.ReactElement {
   const { student } = useStudentAuth();
-  const [loading, setLoading] = useState(true);
   const [assignment, setAssignment] = useState<Assignment | null>(null);
-  const [version, setVersion] = useState<RoutineVersionDetail | null>(null);
-  const [snapshot, setSnapshot] = useState<ProgressSnapshot | null>(null);
-  const [featuredExercises, setFeaturedExercises] = useState<Exercise[]>([]);
-
+  const [workouts, setWorkouts] = useState<Workout[]>([]);
+  const [progress, setProgress] = useState<Progress | null>(null);
+  const [weekOffset, setWeekOffset] = useState(0);
   useEffect(() => {
     if (!student) return;
-
-    void (async () => {
-      setLoading(true);
-      try {
-        const [assignments, progress, exercises] = await Promise.all([
-          studentApiClient.get<PagedResult<Assignment> | Assignment[]>(
-            `/training/assignments?organizationId=${student.organizationId}&studentId=${student.id}&limit=1`
-          ),
-          studentApiClient.get<ProgressSnapshot>(
-            `/training/progress?organizationId=${student.organizationId}&studentId=${student.id}&periodDays=7`
-          ),
-          studentApiClient.get<PagedResult<Exercise> | Exercise[]>(
-            `/training/exercises?organizationId=${student.organizationId}&limit=6`
-          )
-        ]);
-
-        const current = unwrapPaged(assignments).at(0) ?? null;
-        setAssignment(current);
-        setSnapshot(progress);
-        setFeaturedExercises(unwrapPaged(exercises));
-
-        setVersion(
-          current
-            ? await studentApiClient.get<RoutineVersionDetail>(
-                `/training/routine-versions/${current.routineVersionId}`
-              )
-            : null
-        );
-      } catch {
-        setAssignment(null);
-        setVersion(null);
-        setSnapshot(null);
-        setFeaturedExercises([]);
-      } finally {
-        setLoading(false);
-      }
-    })();
+    void Promise.all([
+      studentApiClient.get<PagedResult<Assignment> | Assignment[]>(
+        `/training/assignments?organizationId=${student.organizationId}&studentId=${student.id}&limit=1`
+      ),
+      studentApiClient.get<PagedResult<Workout> | Workout[]>(
+        `/training/workouts?organizationId=${student.organizationId}&studentId=${student.id}&limit=200`
+      ),
+      studentApiClient.get<Progress>(
+        `/training/progress?organizationId=${student.organizationId}&studentId=${student.id}&periodDays=30`
+      )
+    ])
+      .then(([a, w, p]) => {
+        setAssignment(unwrapPaged(a).at(0) ?? null);
+        setWorkouts(unwrapPaged(w));
+        setProgress(p);
+      })
+      .catch(() => undefined);
   }, [student]);
-
-  const previewExercises = version?.exercises.slice(0, 3) ?? [];
-  const remainingCount = version
-    ? Math.max(0, version.exercises.length - previewExercises.length)
-    : 0;
-  const week = snapshot?.periodComparison?.current;
-
+  const today = new Date();
+  const todayIndex = mondayIndex(today.getDay());
+  const days = useMemo(
+    () =>
+      Array.from({ length: 7 }, (_, index) => {
+        const date = new Date();
+        date.setDate(date.getDate() - todayIndex + index + weekOffset * 7);
+        return date;
+      }),
+    [todayIndex, weekOffset]
+  );
+  const workoutDates = new Set(
+    workouts.filter((w) => w.status === "COMPLETED").map((w) => w.startedAt.slice(0, 10))
+  );
+  const latest = progress?.metrics.at(0);
+  const previous = progress?.metrics.at(1);
+  const delta =
+    latest?.bodyWeight && previous?.bodyWeight ? latest.bodyWeight - previous.bodyWeight : null;
+  const points = [...(progress?.metrics ?? [])]
+    .reverse()
+    .filter((m) => m.bodyWeight != null)
+    .slice(-12);
+  const weights = points.map((p) => p.bodyWeight ?? 0);
+  const min = Math.min(...weights, 70) - 1;
+  const max = Math.max(...weights, 80) + 1;
+  const polyline = points
+    .map(
+      (p, i) =>
+        `${points.length < 2 ? 50 : (i / (points.length - 1)) * 100},${90 - (((p.bodyWeight ?? min) - min) / (max - min)) * 70}`
+    )
+    .join(" ");
+  const thisWeek = days.filter((day) => workoutDates.has(day.toISOString().slice(0, 10))).length;
+  const inProgress = workouts.some((w) => w.status === "IN_PROGRESS");
   return (
-    <section className="student-portal-page student-home">
-      <div className="student-home-banner">
-        <p className="student-home-banner__kicker">Hola de nuevo</p>
-        <h1>{student ? student.firstName : "Alumno"}</h1>
-        <p>Segui tu rutina, revisa tu progreso y mantente en contacto con tu entrenador.</p>
-        <Link className="student-home-banner__cta" to="/student/today">
-          <span className="material-symbols-outlined">play_arrow</span>
-          {assignment ? "Continuar rutina" : "Ver mi rutina"}
-        </Link>
-      </div>
-
-      <section className="student-today-card">
-        <div className="student-today-card__header">
-          <div>
-            <p className="section-kicker">Tu rutina de hoy</p>
-            <h2>{assignment ? assignment.routine.name : "Todavia sin rutina asignada"}</h2>
-          </div>
-          <Link className="icon-button" title="Ver rutina completa" to="/student/today">
-            <span className="material-symbols-outlined">arrow_forward</span>
-          </Link>
+    <section className="student-portal-page opengym-home">
+      <header className="og-page-header">
+        <div>
+          <h1>Hola, {student?.firstName}</h1>
+          <p>
+            {today.toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" })}
+          </p>
         </div>
-
-        {loading ? (
-          <p className="muted">Cargando tu rutina...</p>
-        ) : !assignment ? (
-          <EmptyState title="Hablá con tu entrenador para que te asigne una rutina." />
-        ) : (
+        <Link className="icon-button" to="/student/settings">
+          <span className="material-symbols-outlined">settings</span>
+        </Link>
+      </header>
+      <section className="og-card">
+        <div className="week-heading">
+          <button onClick={() => setWeekOffset((v) => v - 1)} type="button">
+            <span className="material-symbols-outlined">chevron_left</span>
+          </button>
+          <span>
+            {weekOffset === 0
+              ? "Esta semana"
+              : `${days[0]?.getDate()} ${days[0]?.toLocaleDateString("es-AR", { month: "short" })} – ${days[6]?.getDate()} ${days[6]?.toLocaleDateString("es-AR", { month: "short" })}`}
+          </span>
+          <button onClick={() => setWeekOffset((v) => v + 1)} type="button">
+            <span className="material-symbols-outlined">chevron_right</span>
+          </button>
+        </div>
+        <div className="og-week">
+          {days.map((day, index) => {
+            const iso = day.toISOString().slice(0, 10);
+            return (
+              <div className={index === todayIndex && weekOffset === 0 ? "today" : ""} key={iso}>
+                <span>{DAYS[index]}</span>
+                <b>{day.getDate()}</b>
+                <i className={workoutDates.has(iso) ? "done" : index % 2 === 0 ? "plan" : ""} />
+              </div>
+            );
+          })}
+        </div>
+        <Link className="today-action" to="/student/today">
+          <span className="today-action-icon material-symbols-outlined">
+            {inProgress ? "timer" : assignment ? "fitness_center" : "bedtime"}
+          </span>
+          <span>
+            <small>Hoy</small>
+            <strong>
+              {inProgress
+                ? "Entrenamiento en curso"
+                : (assignment?.routine.name ?? "Dia de descanso")}
+            </strong>
+          </span>
+          <b>{inProgress ? "Continuar" : assignment ? "Empezar" : "+"}</b>
+        </Link>
+      </section>
+      <section className="og-card">
+        <div className="og-card-title">
+          <h2>Peso corporal</h2>
+          <div>
+            <Link to="/student/progress">Objetivo</Link>
+            <Link to="/student/progress">+ Registrar</Link>
+          </div>
+        </div>
+        {latest?.bodyWeight ? (
           <>
-            <ul className="student-today-exercise-list">
-              {previewExercises.map((item) => (
-                <li className="student-today-exercise" key={item.id}>
-                  <span className="student-today-exercise__icon material-symbols-outlined">
-                    {iconForCategory(item.exercise.category)}
-                  </span>
-                  <div>
-                    <strong>{item.exercise.name}</strong>
-                    <span>
-                      {item.sets ? `${item.sets} series` : "Series libres"}
-                      {item.reps ? ` x ${item.reps}` : ""}
-                    </span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-            {remainingCount > 0 ? (
-              <p className="student-today-exercise-more">+{remainingCount} ejercicios mas</p>
-            ) : null}
+            <div className="weight-reading">
+              <strong>
+                {latest.bodyWeight}
+                <small> kg</small>
+              </strong>
+              {delta ? (
+                <span>
+                  {delta > 0 ? "↑" : "↓"} {Math.abs(delta).toFixed(1)}
+                </span>
+              ) : null}
+              <time>{new Date(latest.recordedAt).toLocaleDateString("es-AR")}</time>
+            </div>
+            <svg className="weight-sparkline" preserveAspectRatio="none" viewBox="0 0 100 100">
+              <polyline points={polyline} />
+            </svg>
           </>
+        ) : (
+          <p className="muted">
+            Registra tu peso para empezar la curva. Tambien te lo pediremos antes de entrenar.
+          </p>
         )}
       </section>
-
-      <section className="glass-panel">
-        <div className="panel-header">
-          <h2>Esta semana</h2>
-          <Link className="section-link" to="/student/progress">
-            Ver progreso completo
-            <span className="material-symbols-outlined">arrow_forward</span>
-          </Link>
+      <Link className="og-card streak-card" to="/student/progress">
+        <div>
+          <strong>
+            <span className="material-symbols-outlined">local_fire_department</span>
+            {thisWeek} semanas de constancia
+          </strong>
+          <small>
+            {thisWeek} / 3 esta semana · {progress?.completedWorkouts ?? 0} entrenamientos totales
+          </small>
         </div>
-        <div className="metric-grid">
-          <Card>
-            <span>Entrenamientos</span>
-            <strong>{week?.workouts ?? 0}</strong>
-          </Card>
-          <Card>
-            <span>Minutos entrenados</span>
-            <strong>{week?.totalMinutes ?? 0}</strong>
-          </Card>
-          <Card>
-            <span>Volumen levantado</span>
-            <strong>{week?.totalVolume ?? 0} kg</strong>
-          </Card>
-        </div>
-      </section>
-
-      {featuredExercises.length ? (
-        <section>
-          <div className="panel-header">
-            <h2>Del catalogo de ejercicios</h2>
-            <span className="chip active">{featuredExercises.length}</span>
-          </div>
-          <div className="student-exercise-strip">
-            {featuredExercises.map((exercise) => (
-              <div className="student-exercise-tile" key={exercise.id}>
-                <div
-                  className="student-exercise-tile__media"
-                  style={
-                    exercise.imageUrl ? { backgroundImage: `url(${exercise.imageUrl})` } : undefined
-                  }
-                >
-                  {!exercise.imageUrl ? (
-                    <span className="material-symbols-outlined">
-                      {iconForCategory(exercise.category)}
-                    </span>
-                  ) : null}
-                  {exercise.videoUrl ? (
-                    <span className="student-exercise-tile__badge material-symbols-outlined">
-                      play_circle
-                    </span>
-                  ) : null}
-                </div>
-                <strong>{exercise.name}</strong>
-                <span>{exercise.muscleGroup}</span>
-              </div>
-            ))}
-          </div>
-        </section>
-      ) : null}
+        <span className="material-symbols-outlined">calendar_month</span>
+      </Link>
     </section>
   );
 }

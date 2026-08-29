@@ -1,7 +1,6 @@
 import { MiddlewareConsumer, Module, NestModule, RequestMethod } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 
-import { AdvancedModule } from "../advanced/advanced.module.js";
 import { CoreModule } from "../core/core.module.js";
 import { AuthMiddleware } from "../core/auth/auth.middleware.js";
 import { LaunchModule } from "../launch/launch.module.js";
@@ -17,7 +16,6 @@ import { TrainingModule } from "../training/training.module.js";
     }),
     PrismaModule,
     CoreModule,
-    AdvancedModule,
     LaunchModule,
     OperationsModule,
     TrainingModule

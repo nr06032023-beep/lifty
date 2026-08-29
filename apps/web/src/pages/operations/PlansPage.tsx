@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 
 import { Badge } from "../../shared/components/Badge";
 import { Input } from "../../shared/components/Input";
+import { Modal } from "../../shared/components/Modal";
+import { Select } from "../../shared/components/Select";
 import { Table } from "../../shared/components/Table";
 import { getFormString } from "../../shared/forms/form-data";
 import { apiClient } from "../../shared/http/http-client";
@@ -14,12 +16,32 @@ type PagedPlans = { data: Plan[]; total: number; page: number; limit: number };
 export function PlansPage(): React.ReactElement {
   const organization = useCurrentOrganization();
   const [plans, setPlans] = useState<Plan[]>([]);
+  const [editing, setEditing] = useState<Plan | null>(null);
   useEffect(() => {
     if (organization)
       void apiClient
         .get<PagedPlans>(`/operations/plans?organizationId=${organization.id}`)
         .then((result) => setPlans(result.data));
   }, [organization]);
+
+  async function saveEdit(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    if (!organization || !editing) return;
+    const form = new FormData(event.currentTarget);
+    const updated = await apiClient.patch<Plan>(`/operations/plans/${editing.id}`, {
+      organizationId: organization.id,
+      name: getFormString(form, "name"),
+      priceCents: Number(getFormString(form, "priceCents")),
+      currency: getFormString(form, "currency"),
+      durationDays: Number(getFormString(form, "durationDays")),
+      frequency: getFormString(form, "frequency"),
+      restrictions: getFormString(form, "restrictions") || undefined,
+      autoRenew: getFormString(form, "autoRenew") === "on",
+      status: getFormString(form, "status")
+    });
+    setPlans((items) => items.map((item) => (item.id === updated.id ? updated : item)));
+    setEditing(null);
+  }
 
   async function create(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
@@ -103,7 +125,7 @@ export function PlansPage(): React.ReactElement {
           <span className="chip active">{plans.length} registros</span>
           <span className="muted">Planes comerciales cargados desde operaciones.</span>
         </div>
-        <Table columns={["Plan", "Precio", "Duracion", "Frecuencia", "Estado"]}>
+        <Table columns={["Plan", "Precio", "Duracion", "Frecuencia", "Estado", ""]}>
           {plans.map((plan) => (
             <tr key={plan.id}>
               <td>
@@ -116,6 +138,11 @@ export function PlansPage(): React.ReactElement {
               <td>{plan.frequency}</td>
               <td>
                 <Badge>{plan.status}</Badge>
+              </td>
+              <td>
+                <button type="button" onClick={() => setEditing(plan)}>
+                  Editar
+                </button>
               </td>
             </tr>
           ))}
@@ -138,6 +165,50 @@ export function PlansPage(): React.ReactElement {
           </div>
         </form>
       </details>
+
+      <Modal
+        title={editing ? `Editar: ${editing.name}` : "Editar plan"}
+        open={editing !== null}
+        onClose={() => setEditing(null)}
+      >
+        {editing ? (
+          <form className="form-grid" onSubmit={(event) => void saveEdit(event)}>
+            <Input label="Nombre" name="name" defaultValue={editing.name} required />
+            <Input
+              label="Precio en centavos"
+              name="priceCents"
+              type="number"
+              defaultValue={editing.priceCents}
+              required
+            />
+            <Input label="Moneda" name="currency" defaultValue={editing.currency} required />
+            <Input
+              label="Duracion dias"
+              name="durationDays"
+              type="number"
+              defaultValue={editing.durationDays}
+              required
+            />
+            <Input label="Frecuencia" name="frequency" defaultValue={editing.frequency} required />
+            <Select
+              label="Estado"
+              name="status"
+              defaultValue={editing.status}
+              options={[
+                { label: "Activo", value: "ACTIVE" },
+                { label: "Inactivo", value: "INACTIVE" },
+                { label: "Archivado", value: "ARCHIVED" }
+              ]}
+            />
+            <label>
+              <input name="autoRenew" type="checkbox" /> Renovacion automatica
+            </label>
+            <div className="form-actions">
+              <button type="submit">Guardar cambios</button>
+            </div>
+          </form>
+        ) : null}
+      </Modal>
     </section>
   );
 }

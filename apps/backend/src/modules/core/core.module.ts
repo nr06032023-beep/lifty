@@ -5,6 +5,7 @@ import { AuditService } from "./audit/audit.service.js";
 import { AuthController } from "./auth/auth.controller.js";
 import { AuthMiddleware } from "./auth/auth.middleware.js";
 import { AuthService } from "./auth/auth.service.js";
+import { PasskeyService } from "./auth/passkey.service.js";
 import { OrganizationGuard } from "./auth/organization.guard.js";
 import { PermissionsGuard } from "./auth/permissions.guard.js";
 import { DashboardController } from "./dashboard/dashboard.controller.js";
@@ -29,6 +30,7 @@ import { UsersService } from "./users/users.service.js";
     AuditService,
     AuthMiddleware,
     AuthService,
+    PasskeyService,
     DashboardService,
     OrganizationGuard,
     OrganizationsService,

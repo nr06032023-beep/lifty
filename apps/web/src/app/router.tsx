@@ -12,14 +12,14 @@ import {
 import { ChangePasswordPage } from "../pages/ChangePasswordPage";
 import { LoginPage } from "../pages/LoginPage";
 import { OrganizationSettingsPage } from "../pages/OrganizationSettingsPage";
+import { AgendaPage } from "../pages/operations/AgendaPage";
 import { BranchesPage } from "../pages/operations/BranchesPage";
 import { AttendancePage } from "../pages/operations/AttendancePage";
 import { BusinessSettingsPage } from "../pages/operations/BusinessSettingsPage";
-import { CalendarPage } from "../pages/operations/CalendarPage";
 import { MembershipsPage } from "../pages/operations/MembershipsPage";
 import { NotificationsPage } from "../pages/operations/NotificationsPage";
 import { PlansPage } from "../pages/operations/PlansPage";
-import { ReportsPage } from "../pages/operations/ReportsPage";
+import { StudentProfilePage } from "../pages/operations/StudentProfilePage";
 import { StudentsPage } from "../pages/operations/StudentsPage";
 import { TrainersPage } from "../pages/operations/TrainersPage";
 import { OrganizationDetailPage } from "../pages/organizations/OrganizationDetailPage";
@@ -35,22 +35,20 @@ import { UserFormPage } from "../pages/users/UserFormPage";
 import { UsersListPage } from "../pages/users/UsersListPage";
 import { ExerciseLibraryPage } from "../pages/training/ExerciseLibraryPage";
 import { GoalsAndCommentsPage } from "../pages/training/GoalsAndCommentsPage";
-import { RoutineAssignmentsPage } from "../pages/training/RoutineAssignmentsPage";
+import { NutritionBuilderPage } from "../pages/training/NutritionBuilderPage";
+import { NutritionPage } from "../pages/training/NutritionPage";
 import { RoutineBuilderPage } from "../pages/training/RoutineBuilderPage";
+import { StudentNutritionPage } from "../pages/training/StudentNutritionPage";
 import { StudentPwaPage } from "../pages/training/StudentPwaPage";
 import { StudentRequireAuth } from "../pages/training/StudentRequireAuth";
+import { StudentRoutinesPage } from "../pages/training/StudentRoutinesPage";
+import { StudentPlanPage } from "../pages/training/StudentPlanPage";
+import { StudentSettingsPage } from "../pages/training/StudentSettingsPage";
+import { StudentExerciseLibraryPage } from "../pages/training/StudentExerciseLibraryPage";
 import { TodayRoutinePage } from "../pages/training/TodayRoutinePage";
 import { TrainerPanelPage } from "../pages/training/TrainerPanelPage";
 import { TrainingProgressPage } from "../pages/training/TrainingProgressPage";
 import { WorkoutLogPage } from "../pages/training/WorkoutLogPage";
-import {
-  AdvancedSimplePage,
-  AgendaPage,
-  AssessmentsPage,
-  BookingsPage,
-  FilesPage,
-  NutritionPage
-} from "../pages/advanced/AdvancedPages";
 import {
   CommercialSitePage,
   HelpCenterPage,
@@ -73,6 +71,14 @@ export const router = createBrowserRouter([
     children: [
       { path: "login", element: <Navigate replace to="/login" /> },
       {
+        path: "plan",
+        element: (
+          <StudentRequireAuth>
+            <StudentPlanPage />
+          </StudentRequireAuth>
+        )
+      },
+      {
         index: true,
         element: (
           <StudentRequireAuth>
@@ -85,6 +91,22 @@ export const router = createBrowserRouter([
         element: (
           <StudentRequireAuth>
             <TodayRoutinePage />
+          </StudentRequireAuth>
+        )
+      },
+      {
+        path: "exercises",
+        element: (
+          <StudentRequireAuth>
+            <StudentExerciseLibraryPage />
+          </StudentRequireAuth>
+        )
+      },
+      {
+        path: "nutrition",
+        element: (
+          <StudentRequireAuth>
+            <StudentNutritionPage />
           </StudentRequireAuth>
         )
       },
@@ -109,6 +131,14 @@ export const router = createBrowserRouter([
         element: (
           <StudentRequireAuth>
             <GoalsAndCommentsPage />
+          </StudentRequireAuth>
+        )
+      },
+      {
+        path: "settings",
+        element: (
+          <StudentRequireAuth>
+            <StudentSettingsPage />
           </StudentRequireAuth>
         )
       }
@@ -136,6 +166,7 @@ export const router = createBrowserRouter([
       { path: "organizations/:id/edit", element: <OrganizationFormPage /> },
       { path: "organizations/settings", element: <OrganizationSettingsPage /> },
       { path: "students", element: <StudentsPage /> },
+      { path: "students/:id", element: <StudentProfilePage /> },
       { path: "users", element: <UsersListPage /> },
       { path: "users/new", element: <UserFormPage /> },
       { path: "users/:id/edit", element: <UserFormPage /> },
@@ -149,85 +180,17 @@ export const router = createBrowserRouter([
       { path: "memberships", element: <MembershipsPage /> },
       { path: "attendance", element: <AttendancePage /> },
       { path: "branches", element: <BranchesPage /> },
-      { path: "calendar", element: <CalendarPage /> },
       { path: "notifications", element: <NotificationsPage /> },
       { path: "business-settings", element: <BusinessSettingsPage /> },
-      { path: "reports", element: <ReportsPage /> },
       { path: "exercises", element: <ExerciseLibraryPage /> },
-      { path: "routines", element: <RoutineBuilderPage /> },
-      { path: "routine-assignments", element: <RoutineAssignmentsPage /> },
+      { path: "routines", element: <StudentRoutinesPage /> },
+      { path: "routines/manage", element: <RoutineBuilderPage /> },
+      { path: "routine-assignments", element: <Navigate replace to="/routines" /> },
+      { path: "nutrition", element: <NutritionPage /> },
+      { path: "nutrition/manage", element: <NutritionBuilderPage /> },
       { path: "trainer-panel", element: <TrainerPanelPage /> },
       { path: "agenda", element: <AgendaPage /> },
-      { path: "bookings", element: <BookingsPage /> },
-      { path: "assessments", element: <AssessmentsPage /> },
-      { path: "nutrition", element: <NutritionPage /> },
-      { path: "files", element: <FilesPage /> },
-      {
-        path: "notification-center",
-        element: (
-          <AdvancedSimplePage
-            title="Centro de notificaciones"
-            endpoint="/advanced/notification-preferences"
-            fields={["channel", "enabled", "settings"]}
-          />
-        )
-      },
-      {
-        path: "advanced-reports",
-        element: (
-          <AdvancedSimplePage title="Reportes avanzados" endpoint="/advanced/reports" fields={[]} />
-        )
-      },
-      {
-        path: "ai-assistant",
-        element: (
-          <AdvancedSimplePage
-            title="Asistente IA"
-            endpoint="/advanced/ai"
-            fields={["studentId", "trainerId", "task", "prompt"]}
-          />
-        )
-      },
-      {
-        path: "automations",
-        element: (
-          <AdvancedSimplePage
-            title="Automatizaciones"
-            endpoint="/advanced/automations"
-            fields={["name", "trigger", "action"]}
-          />
-        )
-      },
-      {
-        path: "integrations",
-        element: (
-          <AdvancedSimplePage
-            title="API publica e integraciones"
-            endpoint="/advanced/api-keys"
-            fields={["name", "permissions"]}
-          />
-        )
-      },
-      {
-        path: "saas-admin",
-        element: (
-          <AdvancedSimplePage
-            title="Administracion SaaS"
-            endpoint="/advanced/saas/subscriptions"
-            fields={["planName", "status", "paymentStatus", "supportNotes"]}
-          />
-        )
-      },
-      {
-        path: "operation",
-        element: (
-          <AdvancedSimplePage
-            title="Observabilidad y operacion"
-            endpoint="/advanced/operation/events"
-            fields={["level", "source", "message", "metadata"]}
-          />
-        )
-      },
+      { path: "reports", element: <Navigate replace to="/" /> },
       { path: "subscriptions", element: <SubscriptionsPage /> },
       { path: "onboarding", element: <OnboardingPage /> },
       { path: "help-center", element: <HelpCenterPage /> },

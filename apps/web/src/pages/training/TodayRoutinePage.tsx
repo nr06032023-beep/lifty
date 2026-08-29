@@ -1,239 +1,373 @@
-import type { FormEvent } from "react";
-import { useEffect, useState } from "react";
-
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  enqueueSet,
+  flushPendingSets,
+  getPendingSets,
+  isNetworkError
+} from "../../features/student/offline-queue";
 import { useStudentAuth } from "../../features/student/StudentAuthProvider";
-import { Badge } from "../../shared/components/Badge";
-import { EmptyState } from "../../shared/components/EmptyState";
-import { Input } from "../../shared/components/Input";
-import { Select } from "../../shared/components/Select";
-import { getFormString } from "../../shared/forms/form-data";
 import { studentApiClient } from "../../shared/http/http-client";
-import type { Assignment, PagedResult, RoutineVersionDetail, Workout } from "./training-types";
+import type {
+  Assignment,
+  PagedResult,
+  RoutineExerciseItem,
+  RoutineVersionDetail,
+  Workout
+} from "./training-types";
 import { unwrapPaged } from "./training-types";
+import { nextTrainingLoad } from "../../features/student/progression";
 
-type LoggedSet = {
-  id: string;
-  exerciseId: string;
-  exerciseName: string;
-  setNumber: number;
-  reps?: number | null;
-  weight?: number | null;
-};
+type Draft = { reps: number; weight: number; rpe: number; warmup: boolean };
+const numberFrom = (value?: string | null, fallback = 0): number =>
+  Number(value?.match(/[\d.]+/)?.[0] ?? fallback);
+const makeDrafts = (item?: RoutineExerciseItem): Draft[] =>
+  Array.from({ length: item?.sets ?? 3 }, (_, i) => ({
+    reps: numberFrom(item?.reps, 10),
+    weight: numberFrom(item?.suggestedWeight, 0),
+    rpe: 8,
+    warmup: i === 0 && (item?.sets ?? 0) > 3
+  }));
+
+function Stepper({
+  value,
+  step,
+  onChange
+}: {
+  value: number;
+  step: number;
+  onChange: (value: number) => void;
+}): React.ReactElement {
+  return (
+    <div className="workout-stepper">
+      <button type="button" onClick={() => onChange(Math.max(0, value - step))}>
+        −
+      </button>
+      <strong>{value}</strong>
+      <button type="button" onClick={() => onChange(value + step)}>
+        +
+      </button>
+    </div>
+  );
+}
 
 export function TodayRoutinePage(): React.ReactElement {
   const { student } = useStudentAuth();
-  const [loading, setLoading] = useState(true);
   const [assignment, setAssignment] = useState<Assignment | null>(null);
   const [version, setVersion] = useState<RoutineVersionDetail | null>(null);
-  const [activeWorkout, setActiveWorkout] = useState<Workout | null>(null);
-  const [loggedSets, setLoggedSets] = useState<LoggedSet[]>([]);
-  const [selectedExerciseId, setSelectedExerciseId] = useState("");
+  const [workout, setWorkout] = useState<Workout | null>(null);
+  const [exerciseIndex, setExerciseIndex] = useState(0);
+  const [drafts, setDrafts] = useState<Record<string, Draft[]>>({});
+  const [done, setDone] = useState<Record<string, number[]>>({});
+  const [elapsed, setElapsed] = useState(0);
+  const [rest, setRest] = useState(0);
+  const [pending, setPending] = useState(getPendingSets().length);
+  const [message, setMessage] = useState("");
+  const current = version?.exercises[exerciseIndex];
+  const sync = useCallback(async () => {
+    const count = await flushPendingSets();
+    setPending(getPendingSets().length);
+    if (count) setMessage(`${count} series sincronizadas`);
+  }, []);
 
   useEffect(() => {
+    void sync();
+    const online = () => void sync();
+    window.addEventListener("online", online);
+    return () => window.removeEventListener("online", online);
+  }, [sync]);
+  useEffect(() => {
+    if (!workout) return;
+    const timer = window.setInterval(() => setElapsed((v) => v + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [workout]);
+  useEffect(() => {
+    if (!rest) return;
+    const timer = window.setInterval(() => setRest((v) => Math.max(0, v - 1)), 1000);
+    return () => window.clearInterval(timer);
+  }, [rest]);
+  useEffect(() => {
     if (!student) return;
-
     void (async () => {
-      setLoading(true);
-      try {
-        const assignments = await studentApiClient.get<PagedResult<Assignment> | Assignment[]>(
+      const assignments = unwrapPaged(
+        await studentApiClient.get<PagedResult<Assignment> | Assignment[]>(
           `/training/assignments?organizationId=${student.organizationId}&studentId=${student.id}&limit=1`
+        )
+      );
+      const active = assignments.at(0) ?? null;
+      setAssignment(active);
+      let detail: RoutineVersionDetail | null = null;
+      if (active) {
+        detail = await studentApiClient.get<RoutineVersionDetail>(
+          `/training/routine-versions/${active.routineVersionId}`
         );
-        const current = unwrapPaged(assignments).at(0) ?? null;
-        setAssignment(current);
-
-        if (current) {
-          const versionDetail = await studentApiClient.get<RoutineVersionDetail>(
-            `/training/routine-versions/${current.routineVersionId}`
-          );
-          setVersion(versionDetail);
-          setSelectedExerciseId(versionDetail.exercises.at(0)?.exercise.id ?? "");
-        }
-
-        const workouts = await studentApiClient.get<PagedResult<Workout> | Workout[]>(
-          `/training/workouts?organizationId=${student.organizationId}&studentId=${student.id}&limit=1`
-        );
-        const lastWorkout = unwrapPaged(workouts).at(0) ?? null;
-        setActiveWorkout(lastWorkout?.status === "IN_PROGRESS" ? lastWorkout : null);
-      } catch {
-        setAssignment(null);
-        setVersion(null);
-        setActiveWorkout(null);
-      } finally {
-        setLoading(false);
+        setVersion(detail);
       }
-    })();
+      const sessions = unwrapPaged(
+        await studentApiClient.get<PagedResult<Workout> | Workout[]>(
+          `/training/workouts?organizationId=${student.organizationId}&studentId=${student.id}&limit=10`
+        )
+      );
+      const running = sessions.find((item) => item.status === "IN_PROGRESS") ?? null;
+      setWorkout(running);
+      if (detail)
+        setDrafts(
+          Object.fromEntries(
+            detail.exercises.map((item) => {
+              const previous = sessions
+                .filter((session) => session.status === "COMPLETED")
+                .flatMap((session) => session.sets)
+                .filter((set) => set.exerciseId === item.exercise.id);
+              const target = nextTrainingLoad(
+                item.progressionType,
+                previous,
+                item.reps,
+                item.progressionConfig
+              );
+              return [
+                item.id,
+                makeDrafts(item).map((row) => ({ ...row, weight: target.weight || row.weight }))
+              ];
+            })
+          )
+        );
+      if (running) {
+        const grouped: Record<string, number[]> = {};
+        for (const set of running.sets) {
+          const key = set.exerciseId ?? "";
+          grouped[key] = [...(grouped[key] ?? []), set.setNumber ?? 0];
+        }
+        setDone(grouped);
+      }
+    })().catch(() => setMessage("No pudimos cargar la rutina."));
   }, [student]);
-
-  async function startWorkout(): Promise<void> {
+  const completed = useMemo(
+    () => Object.values(done).reduce((sum, values) => sum + values.length, 0),
+    [done]
+  );
+  const total = useMemo(
+    () => version?.exercises.reduce((sum, item) => sum + (item.sets ?? 3), 0) ?? 0,
+    [version]
+  );
+  const formatTime = (seconds: number): string =>
+    `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+  async function start(): Promise<void> {
     if (!student || !assignment) return;
-
-    const workout = await studentApiClient.post<Workout>("/training/workouts", {
+    const created = await studentApiClient.post<Workout>("/training/workouts", {
       organizationId: student.organizationId,
       studentId: student.id,
       routineAssignmentId: assignment.id,
       routineVersionId: assignment.routineVersionId
     });
-
-    setActiveWorkout(workout);
-    setLoggedSets([]);
+    setWorkout(created);
+    setElapsed(0);
+  }
+  function updateDraft(itemId: string, index: number, patch: Partial<Draft>): void {
+    setDrafts((all) => ({
+      ...all,
+      [itemId]: (all[itemId] ?? []).map((row, i) => (i === index ? { ...row, ...patch } : row))
+    }));
+  }
+  async function logSet(item: RoutineExerciseItem, index: number): Promise<void> {
+    if (!workout || done[item.id]?.includes(index + 1)) return;
+    const row = drafts[item.id]?.[index];
+    if (!row) return;
+    const payload = {
+      clientMutationId: crypto.randomUUID(),
+      exerciseId: item.exercise.id,
+      setNumber: index + 1,
+      reps: row.reps,
+      weight: row.weight,
+      rpe: row.rpe,
+      isWarmup: row.warmup
+    };
+    try {
+      await studentApiClient.post(`/training/workouts/${workout.id}/sets`, payload);
+    } catch (error) {
+      if (!isNetworkError(error)) throw error;
+      enqueueSet(workout.id, payload);
+      setPending(getPendingSets().length);
+    }
+    setDone((all) => ({ ...all, [item.id]: [...(all[item.id] ?? []), index + 1] }));
+    setRest(item.restSeconds ?? 90);
+  }
+  async function finish(): Promise<void> {
+    if (!workout) return;
+    await sync();
+    if (getPendingSets().length) {
+      setMessage("Hay series pendientes. Finaliza cuando vuelva la conexion.");
+      return;
+    }
+    await studentApiClient.patch(`/training/workouts/${workout.id}/complete`, {});
+    setWorkout(null);
+    setMessage("Entrenamiento completado. Buen trabajo.");
   }
 
-  function nextSetNumberFor(exerciseId: string): number {
-    return loggedSets.filter((set) => set.exerciseId === exerciseId).length + 1;
-  }
-
-  async function logSet(event: FormEvent<HTMLFormElement>): Promise<void> {
-    event.preventDefault();
-    if (!activeWorkout || !selectedExerciseId) return;
-
-    const form = new FormData(event.currentTarget);
-    const exerciseName =
-      version?.exercises.find((item) => item.exercise.id === selectedExerciseId)?.exercise.name ??
-      "Ejercicio";
-    const reps = getFormString(form, "reps");
-    const weight = getFormString(form, "weight");
-    const setNumber = nextSetNumberFor(selectedExerciseId);
-
-    const set = await studentApiClient.post<{ id: string }>(
-      `/training/workouts/${activeWorkout.id}/sets`,
-      {
-        exerciseId: selectedExerciseId,
-        setNumber,
-        reps: reps ? Number(reps) : undefined,
-        weight: weight ? Number(weight) : undefined,
-        notes: getFormString(form, "notes")
-      }
+  if (!assignment || !version)
+    return (
+      <section className="student-portal-page">
+        <div className="surface-hero">
+          <p className="section-kicker">Entrenar</p>
+          <h1>Hoy descansas</h1>
+          <p className="section-copy">No hay una rutina activa asignada.</p>
+        </div>
+      </section>
     );
-
-    setLoggedSets((items) => [
-      {
-        id: set.id,
-        exerciseId: selectedExerciseId,
-        exerciseName,
-        setNumber,
-        reps: reps ? Number(reps) : null,
-        weight: weight ? Number(weight) : null
-      },
-      ...items
-    ]);
-    event.currentTarget.reset();
-  }
-
-  async function finishWorkout(): Promise<void> {
-    if (!activeWorkout) return;
-
-    await studentApiClient.patch(`/training/workouts/${activeWorkout.id}/complete`, {});
-    setActiveWorkout(null);
-    setLoggedSets([]);
-  }
-
-  return (
-    <section className="student-portal-page">
-      <div className="surface-hero">
-        <p className="section-kicker">Rutina</p>
-        <h1>{assignment ? assignment.routine.name : "Tu rutina"}</h1>
-        <p className="section-copy">
-          {assignment
-            ? "Estos son los ejercicios de tu rutina asignada. Iniciá tu entrenamiento cuando estés listo."
-            : "Todavia no tenes una rutina asignada."}
+  if (!workout)
+    return (
+      <section className="student-portal-page workout-ready">
+        <div className="workout-cover">
+          <span className="material-symbols-outlined">fitness_center</span>
+        </div>
+        <p className="section-kicker">Entrenamiento de hoy</p>
+        <h1>{assignment.routine.name}</h1>
+        <p>
+          {version.exercises.length} ejercicios · {total} series · aprox.{" "}
+          {Math.max(25, version.exercises.length * 7)} min
         </p>
-      </div>
-
-      {loading ? (
-        <p className="muted">Cargando tu rutina...</p>
-      ) : !assignment ? (
-        <EmptyState title="Hablá con tu entrenador para que te asigne una rutina." />
-      ) : (
+        <div className="workout-preview-chips">
+          {version.exercises.slice(0, 4).map((item) => (
+            <span key={item.id}>{item.exercise.name}</span>
+          ))}
+        </div>
+        <button className="start-workout-button" type="button" onClick={() => void start()}>
+          <span className="material-symbols-outlined">play_arrow</span>Empezar entrenamiento
+        </button>
+      </section>
+    );
+  return (
+    <section className="student-portal-page guided-workout">
+      <header className="guided-header">
+        <button type="button" onClick={() => setExerciseIndex(Math.max(0, exerciseIndex - 1))}>
+          <span className="material-symbols-outlined">chevron_left</span>
+        </button>
+        <div>
+          <span>{formatTime(elapsed)}</span>
+          <b>
+            {completed}/{total} series
+          </b>
+        </div>
+        <button type="button" onClick={() => void finish()}>
+          Finalizar
+        </button>
+      </header>
+      <span className="workout-progress">
+        <i style={{ width: `${total ? (completed / total) * 100 : 0}%` }} />
+      </span>
+      {current ? (
         <>
-          <section className="glass-panel">
-            <div className="panel-header">
-              <h2>Ejercicios</h2>
-              <Badge>{assignment.status}</Badge>
+          <div className="exercise-focus">
+            <div
+              className="exercise-media"
+              style={
+                current.exercise.imageUrl
+                  ? { backgroundImage: `url(${current.exercise.imageUrl})` }
+                  : undefined
+              }
+            >
+              <span className="material-symbols-outlined">fitness_center</span>
             </div>
-            {version?.exercises.length ? (
-              <ul className="timeline">
-                {version.exercises.map((item) => (
-                  <li key={item.id}>
-                    <strong>{item.exercise.name}</strong>
-                    <span className="muted">
-                      {item.sets ? `${item.sets} series` : "Series libres"}
-                      {item.reps ? ` x ${item.reps} reps` : ""}
-                      {item.restSeconds ? ` - descanso ${item.restSeconds}s` : ""}
+            <div>
+              <p className="section-kicker">
+                Ejercicio {exerciseIndex + 1} de {version.exercises.length}
+                {current.supersetGroup ? ` · Superserie ${current.supersetGroup}` : ""}
+              </p>
+              <h1>{current.exercise.name}</h1>
+              <p>
+                {current.exercise.muscleGroup}
+                {current.exercise.equipment ? ` · ${current.exercise.equipment}` : ""}
+              </p>
+            </div>
+          </div>
+          <div className="set-table">
+            <div className="set-table-head">
+              <span>Serie</span>
+              <span>kg</span>
+              <span>reps</span>
+              <span>RPE</span>
+              <span />
+            </div>
+            {(drafts[current.id] ?? []).map((row, index) => {
+              const checked = done[current.id]?.includes(index + 1);
+              return (
+                <div className={`set-row ${checked ? "complete" : ""}`} key={index}>
+                  <button
+                    className={`warmup-toggle ${row.warmup ? "active" : ""}`}
+                    type="button"
+                    onClick={() => updateDraft(current.id, index, { warmup: !row.warmup })}
+                  >
+                    {row.warmup ? "C" : index + 1}
+                  </button>
+                  <Stepper
+                    value={row.weight}
+                    step={2.5}
+                    onChange={(value) => updateDraft(current.id, index, { weight: value })}
+                  />
+                  <Stepper
+                    value={row.reps}
+                    step={1}
+                    onChange={(value) => updateDraft(current.id, index, { reps: value })}
+                  />
+                  <button
+                    className="rpe-button"
+                    type="button"
+                    onClick={() =>
+                      updateDraft(current.id, index, { rpe: row.rpe >= 10 ? 6 : row.rpe + 0.5 })
+                    }
+                  >
+                    {row.rpe}
+                  </button>
+                  <button
+                    className="set-check"
+                    type="button"
+                    onClick={() => void logSet(current, index)}
+                  >
+                    <span className="material-symbols-outlined">
+                      {checked ? "check" : "radio_button_unchecked"}
                     </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="muted">Esta rutina todavia no tiene ejercicios cargados.</p>
-            )}
-          </section>
-
-          {!activeWorkout ? (
-            <div className="form-actions">
-              <button type="button" onClick={() => void startWorkout()}>
-                Iniciar entrenamiento
-              </button>
-            </div>
-          ) : (
-            <>
-              <section className="glass-panel">
-                <div className="panel-header">
-                  <h2>Entrenamiento en curso</h2>
-                  <button type="button" onClick={() => void finishWorkout()}>
-                    Finalizar
                   </button>
                 </div>
-                {loggedSets.length ? (
-                  <ul className="timeline compact">
-                    {loggedSets.map((set) => (
-                      <li key={set.id}>
-                        <strong>{set.exerciseName}</strong>
-                        <span className="muted">
-                          Serie {set.setNumber}
-                          {set.reps ? ` - ${set.reps} reps` : ""}
-                          {set.weight ? ` - ${set.weight} kg` : ""}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="muted">Todavia no registraste series en este entrenamiento.</p>
-                )}
-              </section>
-
-              <details className="quick-form" open>
-                <summary>Registrar serie</summary>
-                <form className="form-grid" onSubmit={(event) => void logSet(event)}>
-                  <Select
-                    label="Ejercicio"
-                    name="exerciseId"
-                    value={selectedExerciseId}
-                    onChange={(event) => setSelectedExerciseId(event.target.value)}
-                    options={
-                      version?.exercises.map((item) => ({
-                        label: item.exercise.name,
-                        value: item.exercise.id
-                      })) ?? []
-                    }
-                  />
-                  {selectedExerciseId ? (
-                    <p className="muted wide">
-                      Vas a registrar la serie{" "}
-                      <strong>{nextSetNumberFor(selectedExerciseId)}</strong> de este ejercicio.
-                    </p>
-                  ) : null}
-                  <Input label="Reps" name="reps" type="number" />
-                  <Input label="Peso (kg)" name="weight" type="number" />
-                  <Input label="Notas" name="notes" />
-                  <div className="form-actions">
-                    <button type="submit">Registrar serie</button>
-                  </div>
-                </form>
-              </details>
-            </>
-          )}
+              );
+            })}
+          </div>
+          <div className="exercise-nav">
+            <button
+              disabled={exerciseIndex === 0}
+              type="button"
+              onClick={() => setExerciseIndex(exerciseIndex - 1)}
+            >
+              Anterior
+            </button>
+            <button
+              disabled={exerciseIndex === version.exercises.length - 1}
+              type="button"
+              onClick={() => setExerciseIndex(exerciseIndex + 1)}
+            >
+              Siguiente <span className="material-symbols-outlined">arrow_forward</span>
+            </button>
+          </div>
         </>
-      )}
+      ) : null}
+      {rest > 0 ? (
+        <div className="rest-dock">
+          <div>
+            <span>Descanso</span>
+            <strong>{formatTime(rest)}</strong>
+          </div>
+          <button type="button" onClick={() => setRest((v) => v + 30)}>
+            +30s
+          </button>
+          <button type="button" onClick={() => setRest(0)}>
+            Omitir
+          </button>
+        </div>
+      ) : null}
+      {pending ? (
+        <p className="offline-pill">
+          <span className="material-symbols-outlined">cloud_off</span>
+          {pending} series guardadas offline
+        </p>
+      ) : null}
+      {message ? <p className="workout-message">{message}</p> : null}
     </section>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 
 import { useStudentAuth } from "../../features/student/StudentAuthProvider";
+import { Link } from "react-router-dom";
 import { Card } from "../../shared/components/Card";
 import { Input } from "../../shared/components/Input";
 import { Select } from "../../shared/components/Select";
@@ -37,6 +38,15 @@ type Progress = {
   setsLogged: number;
   metrics: BodyMetric[];
   periodComparison?: PeriodComparison;
+  personalRecords?: Array<{
+    exerciseId: string;
+    exerciseName: string;
+    bestWeight: number;
+    bestVolume: number;
+    estimated1RM: number;
+  }>;
+  muscleBalance?: Array<{ muscle: string; volume: number; intensity: number }>;
+  activity?: Array<{ date: string; minutes: number }>;
 };
 
 type Trend = { direction: "up" | "down" | "flat"; label: string };
@@ -166,11 +176,63 @@ export function TrainingProgressPage(): React.ReactElement {
 
   return (
     <section className="student-portal-page">
-      <div className="surface-hero">
-        <p className="section-kicker">Progreso</p>
-        <h1>Tu evolucion</h1>
-        <p className="section-copy">Resumen personal de entrenamientos, volumen y series.</p>
-      </div>
+      <header className="og-page-header">
+        <div>
+          <h1>Estadisticas</h1>
+          <p>Progreso e historial</p>
+        </div>
+        <Link className="icon-button" to="/student/history">
+          <span className="material-symbols-outlined">history</span>
+        </Link>
+      </header>
+
+      <section className="student-stats-grid">
+        <div className="glass-panel muscle-panel">
+          <div className="panel-header">
+            <h2>Musculos entrenados</h2>
+            <span className="chip active">Balance</span>
+          </div>
+          <div className="muscle-bars">
+            {(progress?.muscleBalance ?? []).slice(0, 8).map((entry) => (
+              <div className="muscle-bar" key={entry.muscle}>
+                <div>
+                  <strong>{entry.muscle}</strong>
+                  <span>{entry.volume.toLocaleString("es-AR")} kg</span>
+                </div>
+                <span className="muscle-bar__track">
+                  <span style={{ width: `${entry.intensity}%` }} />
+                </span>
+              </div>
+            ))}
+            {!progress?.muscleBalance?.length ? (
+              <p className="muted">Completa entrenamientos para ver tu mapa muscular.</p>
+            ) : null}
+          </div>
+        </div>
+        <div className="glass-panel">
+          <div className="panel-header">
+            <h2>Records personales</h2>
+            <span className="material-symbols-outlined pr-trophy">trophy</span>
+          </div>
+          <ul className="pr-list">
+            {(progress?.personalRecords ?? []).slice(0, 6).map((record) => (
+              <li key={record.exerciseId}>
+                <div>
+                  <strong>{record.exerciseName}</strong>
+                  <span>Mejor peso {record.bestWeight} kg</span>
+                </div>
+                <b>
+                  {record.estimated1RM || "—"}
+                  <small> e1RM</small>
+                </b>
+              </li>
+            ))}
+          </ul>
+          {!progress?.personalRecords?.length ? (
+            <p className="muted">Tus PR aparecen aca automaticamente.</p>
+          ) : null}
+        </div>
+      </section>
 
       <div className="metric-grid">
         <Card>
@@ -186,6 +248,30 @@ export function TrainingProgressPage(): React.ReactElement {
           <strong>{progress?.setsLogged ?? 0}</strong>
         </Card>
       </div>
+
+      <section className="og-card activity-card">
+        <h2>Actividad · ultimos 12 meses</h2>
+        <div className="activity-heatmap">
+          {Array.from({ length: 105 }, (_, index) => {
+            const date = new Date();
+            date.setDate(date.getDate() - (104 - index));
+            const iso = date.toISOString().slice(0, 10);
+            const minutes =
+              progress?.activity
+                ?.filter((row) => row.date === iso)
+                .reduce((sum, row) => sum + row.minutes, 0) ?? 0;
+            return (
+              <i
+                className={
+                  minutes > 60 ? "level-3" : minutes > 30 ? "level-2" : minutes > 0 ? "level-1" : ""
+                }
+                key={iso}
+                title={`${iso}: ${minutes} min`}
+              />
+            );
+          })}
+        </div>
+      </section>
 
       <section className="glass-panel">
         <div className="panel-header">

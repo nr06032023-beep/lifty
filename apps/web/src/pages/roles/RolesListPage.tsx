@@ -10,9 +10,17 @@ import type { Role } from "./types";
 export function RolesListPage(): React.ReactElement {
   const [roles, setRoles] = useState<Role[] | null>(null);
 
-  useEffect(() => {
+  const reload = (): void => {
     void apiClient.get<Role[]>("/core/roles").then(setRoles);
-  }, []);
+  };
+
+  useEffect(reload, []);
+
+  async function removeRole(role: Role): Promise<void> {
+    if (!window.confirm(`Eliminar el rol "${role.name}"?`)) return;
+    await apiClient.delete(`/core/roles/${role.id}`);
+    reload();
+  }
 
   return (
     <section className="page-surface">
@@ -33,7 +41,10 @@ export function RolesListPage(): React.ReactElement {
               <td>{role.permissions?.length ?? 0}</td>
               <td>
                 <Link to={`/roles/${role.id}/edit`}>Editar</Link>{" "}
-                <Link to={`/roles/${role.id}/permissions`}>Permisos</Link>
+                <Link to={`/roles/${role.id}/permissions`}>Permisos</Link>{" "}
+                <button type="button" onClick={() => void removeRole(role)}>
+                  Eliminar
+                </button>
               </td>
             </tr>
           ))}
