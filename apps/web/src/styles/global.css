@@ -1246,6 +1246,8 @@ th {
   --student-bg: #0b0d0c;
   --student-surface: #151816;
   --student-border: rgba(255, 255, 255, 0.09);
+  --color-brand: var(--student-accent);
+  --color-brand-strong: #ffe269;
   background: var(--student-bg);
   color: #f4f6f4;
 }
@@ -1296,11 +1298,7 @@ th {
 .student-portal-page .section-copy {
   color: #969d98;
 }
-.student-portal-page button:not(.icon-button),
-.student-home-banner__cta {
-  background: var(--student-accent);
-  color: #101210;
-  border: 0;
+.student-portal-page button:not(.icon-button) {
   font-weight: 800;
 }
 .student-portal-nav {
@@ -1937,27 +1935,33 @@ th {
 
 /* Arquitectura de openGym con la identidad visual grafito/amarillo de Lifty. */
 .student-start-tab {
-  transform: translateY(-18px);
+  position: relative;
+  align-content: end;
+  transform: none;
   gap: 3px !important;
   overflow: visible !important;
 }
 .student-start-circle {
-  width: 58px;
-  height: 58px;
+  position: absolute;
+  top: -21px;
+  left: 50%;
+  width: 50px;
+  height: 50px;
+  transform: translateX(-50%);
   display: grid;
   place-items: center;
   border-radius: 50%;
   color: #151515;
   background: var(--student-accent);
-  border: 6px solid var(--student-bg);
-  box-shadow: 0 7px 18px rgba(0, 0, 0, 0.42);
+  border: 4px solid var(--student-bg);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.42);
 }
 .student-start-circle .material-symbols-outlined {
   color: #151515 !important;
-  font-size: 1.65rem !important;
+  font-size: 1.45rem !important;
 }
 .student-start-tab b {
-  font-size: 0.68rem;
+  font-size: inherit;
 }
 .student-portal-main {
   width: min(100%, 760px);
@@ -2268,6 +2272,11 @@ th {
   gap: 7px;
   overflow: auto;
   padding-bottom: 4px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.library-filters::-webkit-scrollbar {
+  display: none;
 }
 .library-filters button {
   padding: 7px 10px !important;
@@ -2301,6 +2310,13 @@ th {
 .exercise-library-list > button > span:nth-child(2) {
   display: grid;
   gap: 4px;
+  min-width: 0;
+}
+.exercise-library-list strong,
+.exercise-library-list small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .exercise-library-list small {
   color: #777d79;
@@ -2428,16 +2444,16 @@ th {
 .student-portal-nav {
   position: fixed;
   left: 50%;
-  bottom: 16px;
+  bottom: max(8px, env(safe-area-inset-bottom));
   z-index: 30;
-  width: min(calc(100% - 24px), 480px);
+  width: min(calc(100% - 16px), 440px);
   transform: translateX(-50%);
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  gap: 4px;
-  padding: 8px;
+  gap: 2px;
+  padding: 5px 6px;
   border: 1px solid var(--color-border);
-  border-radius: 24px;
+  border-radius: 22px;
   background: rgba(26, 26, 26, 0.96);
   backdrop-filter: blur(20px);
   box-shadow:
@@ -2447,16 +2463,20 @@ th {
 
 .student-portal-nav a {
   min-width: 0;
+  min-height: 52px;
   color: var(--color-muted);
   text-decoration: none;
   display: grid;
+  align-content: center;
   justify-items: center;
-  gap: 3px;
-  padding: 8px 4px;
-  border-radius: 16px;
-  font-size: 0.68rem;
+  gap: 2px;
+  padding: 5px 2px;
+  overflow: hidden;
+  border-radius: 14px;
+  font-size: 0.62rem;
   font-weight: 700;
-  letter-spacing: 0.01em;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
   transition:
     color 0.15s ease,
     background 0.15s ease;
@@ -2467,12 +2487,19 @@ th {
 }
 
 .student-portal-nav a.active {
-  color: #0f0f0f;
-  background: var(--color-brand);
+  color: var(--student-accent);
+  background: rgba(246, 210, 52, 0.1);
+}
+
+.student-portal-nav .student-start-tab,
+.student-portal-nav .student-start-tab.active {
+  padding-top: 25px;
+  color: #d9ddda;
+  background: transparent;
 }
 
 .student-portal-nav .material-symbols-outlined {
-  font-size: 1.2rem;
+  font-size: 1.1rem;
 }
 
 /* ─── Premium UI Utilities (Stitch) ─────────────────────────────────────── */
