@@ -2008,9 +2008,11 @@ th {
 .week-heading button {
   display: grid;
   place-items: center;
+  min-height: 32px;
   padding: 3px !important;
   color: #8c928e !important;
   background: transparent !important;
+  border: 0 !important;
 }
 .og-week {
   display: grid;
@@ -2281,11 +2283,13 @@ th {
 .library-filters button {
   padding: 7px 10px !important;
   border-radius: 99px !important;
+  border: 1px solid var(--student-border) !important;
   color: #858b87 !important;
   background: #181b19 !important;
   white-space: nowrap;
 }
 .library-filters button.active {
+  border-color: var(--student-accent) !important;
   color: #151515 !important;
   background: var(--student-accent) !important;
 }
