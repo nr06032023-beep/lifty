@@ -43,12 +43,28 @@ export type Workout = {
   id: string;
   status: string;
   startedAt: string;
-  sets: Array<{ id: string }>;
+  completedAt?: string | null;
+  durationSeconds?: number | null;
+  sets: Array<{
+    id: string;
+    exerciseId?: string;
+    setNumber?: number;
+    reps?: number | null;
+    weight?: number | null;
+    timeSeconds?: number | null;
+    rpe?: number | null;
+    rir?: number | null;
+    isWarmup?: boolean;
+    exercise?: Exercise;
+  }>;
 };
 export type RoutineExerciseItem = {
   id: string;
   order: number;
   blockType?: string | null;
+  supersetGroup?: string | null;
+  progressionType?: string | null;
+  progressionConfig?: string | null;
   sets?: number | null;
   reps?: string | null;
   timeSeconds?: number | null;

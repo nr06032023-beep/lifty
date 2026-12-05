@@ -10,26 +10,16 @@ const navGroups = [
       { icon: "group", label: "Alumnos", to: "/students" },
       { icon: "payments", label: "Membresias", to: "/memberships" },
       { icon: "how_to_reg", label: "Asistencia", to: "/attendance" },
-      { icon: "calendar_month", label: "Agenda", to: "/agenda" },
-      { icon: "insights", label: "Reportes", to: "/reports" }
+      { icon: "calendar_month", label: "Agenda", to: "/agenda" }
     ]
   },
   {
     label: "Entrenamiento",
     items: [
       { icon: "exercise", label: "Rutinas", to: "/routines" },
-      { icon: "assignment", label: "Asignaciones", to: "/routine-assignments" },
+      { icon: "nutrition", label: "Nutricion", to: "/nutrition" },
       { icon: "fitness_center", label: "Ejercicios", to: "/exercises" },
       { icon: "supervisor_account", label: "Panel entrenador", to: "/trainer-panel" }
-    ]
-  },
-  {
-    label: "Experiencia",
-    items: [
-      { icon: "event_available", label: "Reservas", to: "/bookings" },
-      { icon: "monitoring", label: "Evaluaciones", to: "/assessments" },
-      { icon: "nutrition", label: "Nutricion", to: "/nutrition" },
-      { icon: "folder", label: "Archivos", to: "/files" }
     ]
   }
 ];
@@ -50,25 +40,7 @@ const settingsGroups = [
     label: "Seguridad",
     items: [
       { icon: "apartment", label: "Organizaciones", to: "/organizations" },
-      { icon: "manage_accounts", label: "Usuarios", to: "/users" },
-      { icon: "admin_panel_settings", label: "Roles", to: "/roles" },
-      { icon: "account_circle", label: "Perfil", to: "/profile" }
-    ]
-  },
-  {
-    label: "Plataforma",
-    items: [
-      { icon: "language", label: "Sitio comercial", to: "/site" },
-      { icon: "credit_card", label: "Suscripciones", to: "/subscriptions" },
-      { icon: "rocket_launch", label: "Onboarding", to: "/onboarding" },
-      { icon: "help", label: "Ayuda", to: "/help-center" },
-      { icon: "query_stats", label: "Reportes adv.", to: "/advanced-reports" },
-      { icon: "auto_awesome", label: "IA", to: "/ai-assistant" },
-      { icon: "conversion_path", label: "Automatizaciones", to: "/automations" },
-      { icon: "hub", label: "Integraciones", to: "/integrations" },
-      { icon: "shield_person", label: "SaaS Admin", to: "/saas-admin" },
-      { icon: "analytics", label: "Observabilidad", to: "/operation" },
-      { icon: "new_releases", label: "Lanzamiento", to: "/release" }
+      { icon: "manage_accounts", label: "Usuarios", to: "/users" }
     ]
   }
 ];
@@ -98,22 +70,17 @@ export function AppLayout(): React.ReactElement {
             items: [
               { icon: "dashboard", label: "Inicio", to: "/trainer" },
               { icon: "supervisor_account", label: "Panel entrenador", to: "/trainer-panel" },
+              { icon: "group", label: "Alumnos", to: "/students" },
               { icon: "exercise", label: "Rutinas", to: "/routines" },
-              { icon: "assignment", label: "Asignaciones", to: "/routine-assignments" },
+              { icon: "nutrition", label: "Nutricion", to: "/nutrition" },
               { icon: "fitness_center", label: "Ejercicios", to: "/exercises" }
             ]
           }
         ]
       : navGroups;
-  const visibleSettingsGroups =
-    auth.user?.accountType === "TRAINER"
-      ? [
-          {
-            label: "Cuenta",
-            items: [{ icon: "account_circle", label: "Perfil", to: "/profile" }]
-          }
-        ]
-      : settingsGroups;
+  // El entrenador no administra gimnasio ni seguridad: su perfil se abre desde
+  // el chip del header, así que no necesita el bloque de configuración.
+  const visibleSettingsGroups = auth.user?.accountType === "TRAINER" ? [] : settingsGroups;
   const visibleMobileNavItems =
     auth.user?.accountType === "TRAINER"
       ? [
@@ -158,20 +125,22 @@ export function AppLayout(): React.ReactElement {
               ))}
             </section>
           ))}
-          <details className="nav-disclosure" open={isSettingsActive}>
-            <summary>Configuracion</summary>
-            {visibleSettingsGroups.map((group) => (
-              <section className="nav-group nav-group--nested" key={group.label}>
-                <h2>{group.label}</h2>
-                {group.items.map((item) => (
-                  <NavLink end={item.to === "/"} key={item.to} to={item.to}>
-                    <span className="material-symbols-outlined">{item.icon}</span>
-                    {item.label}
-                  </NavLink>
-                ))}
-              </section>
-            ))}
-          </details>
+          {visibleSettingsGroups.length > 0 ? (
+            <details className="nav-disclosure" open={isSettingsActive}>
+              <summary>Configuracion</summary>
+              {visibleSettingsGroups.map((group) => (
+                <section className="nav-group nav-group--nested" key={group.label}>
+                  <h2>{group.label}</h2>
+                  {group.items.map((item) => (
+                    <NavLink end={item.to === "/"} key={item.to} to={item.to}>
+                      <span className="material-symbols-outlined">{item.icon}</span>
+                      {item.label}
+                    </NavLink>
+                  ))}
+                </section>
+              ))}
+            </details>
+          ) : null}
         </nav>
       </aside>
       <div className="app-shell">
@@ -192,13 +161,18 @@ export function AppLayout(): React.ReactElement {
             <NavLink aria-label="Ayuda" className="icon-button top-icon" to="/help-center">
               <span className="material-symbols-outlined">help_outline</span>
             </NavLink>
-            <div className="profile-chip" aria-label="Perfil actual">
+            <NavLink
+              className="profile-chip"
+              aria-label="Mi perfil"
+              title="Mi perfil"
+              to="/profile"
+            >
               <div>
                 <strong>{displayName}</strong>
                 <span>{auth.user?.accountType ?? "Workspace"}</span>
               </div>
               <div className="profile-avatar">{initials}</div>
-            </div>
+            </NavLink>
             {auth.status === "authenticated" ? (
               <button
                 aria-label="Salir"
@@ -230,8 +204,9 @@ function isTrainerPath(pathname: string): boolean {
   return [
     "/trainer",
     "/trainer-panel",
+    "/students",
     "/routines",
-    "/routine-assignments",
+    "/nutrition",
     "/exercises",
     "/profile",
     "/notifications",
@@ -240,14 +215,7 @@ function isTrainerPath(pathname: string): boolean {
 }
 
 function isSuperAdminPath(pathname: string): boolean {
-  return [
-    "/superadmin",
-    "/saas-admin",
-    "/subscriptions",
-    "/integrations",
-    "/operation",
-    "/advanced-reports",
-    "/ai-assistant",
-    "/automations"
-  ].some((path) => pathname === path || pathname.startsWith(`${path}/`));
+  return ["/superadmin", "/subscriptions"].some(
+    (path) => pathname === path || pathname.startsWith(`${path}/`)
+  );
 }

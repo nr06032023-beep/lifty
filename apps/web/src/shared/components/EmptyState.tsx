@@ -1,3 +1,14 @@
-export function EmptyState({ title }: { title: string }): React.ReactElement {
-  return <p className="empty-state">{title}</p>;
+export function EmptyState({
+  title,
+  description
+}: {
+  title: string;
+  description?: string;
+}): React.ReactElement {
+  return (
+    <div className="empty-state">
+      <p>{title}</p>
+      {description ? <p className="section-copy">{description}</p> : null}
+    </div>
+  );
 }

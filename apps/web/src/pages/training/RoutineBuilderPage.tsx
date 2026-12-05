@@ -1,11 +1,15 @@
 import type { FormEvent } from "react";
 import { useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 
 import { EmptyState } from "../../shared/components/EmptyState";
+import { EntitySelect } from "../../shared/components/EntitySelect";
 import { Input } from "../../shared/components/Input";
+import { Modal } from "../../shared/components/Modal";
 import { Select } from "../../shared/components/Select";
 import { getFormString } from "../../shared/forms/form-data";
 import { apiClient } from "../../shared/http/http-client";
+import type { Student } from "../operations/operations-types";
 import { useCurrentOrganization } from "../operations/use-current-organization";
 import type {
   Exercise,
@@ -31,6 +35,8 @@ type ExerciseDraft = {
   restSeconds: string;
   tempo: string;
   blockType: string;
+  supersetGroup: string;
+  progressionType: string;
   notes: string;
 };
 
@@ -41,6 +47,8 @@ const emptyDraft: ExerciseDraft = {
   restSeconds: "",
   tempo: "",
   blockType: "",
+  supersetGroup: "",
+  progressionType: "NONE",
   notes: ""
 };
 
@@ -52,6 +60,8 @@ function draftFromItem(item: RoutineExerciseItem): ExerciseDraft {
     restSeconds: item.restSeconds?.toString() ?? "",
     tempo: item.tempo ?? "",
     blockType: item.blockType ?? "",
+    supersetGroup: item.supersetGroup ?? "",
+    progressionType: item.progressionType ?? "NONE",
     notes: item.notes ?? ""
   };
 }
@@ -80,6 +90,15 @@ export function RoutineBuilderPage(): React.ReactElement {
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [draft, setDraft] = useState<ExerciseDraft>(emptyDraft);
 
+  const [assignRoutineId, setAssignRoutineId] = useState<string | null>(null);
+  const [students, setStudents] = useState<Student[]>([]);
+  const [selectedStudentId, setSelectedStudentId] = useState("");
+  const [assignFeedback, setAssignFeedback] = useState("");
+
+  const [searchParams] = useSearchParams();
+  const pendingOpenId = searchParams.get("open");
+  const [autoOpened, setAutoOpened] = useState(false);
+
   useEffect(() => {
     if (!organization) return;
 
@@ -105,6 +124,16 @@ export function RoutineBuilderPage(): React.ReactElement {
     [routines]
   );
 
+  // Cargar alumnos recien al abrir el modal de asignacion.
+  useEffect(() => {
+    if (!assignRoutineId || !organization) return;
+    void apiClient
+      .get<{ data: Student[] }>(
+        `/operations/students?organizationId=${organization.id}&status=ACTIVE&limit=200`
+      )
+      .then((result) => setStudents(result.data));
+  }, [assignRoutineId, organization]);
+
   const filteredExercises = useMemo(() => {
     const term = exerciseFilter.trim().toLowerCase();
     if (!term) return exercises;
@@ -127,6 +156,23 @@ export function RoutineBuilderPage(): React.ReactElement {
       `/training/routine-versions/${versionId}`
     );
     setOpenVersion(version);
+  }
+
+  async function assignToStudent(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    if (!organization || !assignRoutineId || !selectedStudentId) return;
+    await apiClient.post("/training/assignments", {
+      organizationId: organization.id,
+      routineId: assignRoutineId,
+      studentId: selectedStudentId,
+      startsAt: new Date().toISOString()
+    });
+    const student = students.find((item) => item.id === selectedStudentId);
+    setAssignFeedback(
+      student ? `Rutina asignada a ${student.firstName} ${student.lastName}.` : "Rutina asignada."
+    );
+    setAssignRoutineId(null);
+    setSelectedStudentId("");
   }
 
   async function openRoutine(routine: Routine): Promise<void> {
@@ -209,6 +255,8 @@ export function RoutineBuilderPage(): React.ReactElement {
         : undefined,
       tempo: getFormString(form, "tempo"),
       blockType: getFormString(form, "blockType"),
+      supersetGroup: getFormString(form, "supersetGroup"),
+      progressionType: getFormString(form, "progressionType") || "NONE",
       notes: getFormString(form, "notes")
     });
 
@@ -236,6 +284,8 @@ export function RoutineBuilderPage(): React.ReactElement {
       restSeconds: draft.restSeconds ? Number(draft.restSeconds) : null,
       tempo: draft.tempo || null,
       blockType: draft.blockType || null,
+      supersetGroup: draft.supersetGroup || null,
+      progressionType: draft.progressionType,
       notes: draft.notes || null
     });
 
@@ -271,20 +321,37 @@ export function RoutineBuilderPage(): React.ReactElement {
     [openVersion]
   );
 
+  // Abrir directo una rutina cuando llegan por link (?open=<routineId>),
+  // por ejemplo desde "Personalizar y editar" en el perfil del alumno.
+  useEffect(() => {
+    if (autoOpened || !pendingOpenId || routines.length === 0) return;
+    const routine = routines.find((item) => item.id === pendingOpenId);
+    if (!routine) return;
+    setAutoOpened(true);
+    void openRoutine(routine);
+  }, [autoOpened, pendingOpenId, routines]);
+
   return (
     <section className="page-surface">
       <div className="surface-hero">
         <p className="section-kicker">Entrenamiento</p>
         <div className="page-header">
           <div>
-            <h1>Constructor de rutinas</h1>
+            <h1>Gestionar rutinas</h1>
             <p className="section-copy">
               Armá una rutina desde cero o partí de una plantilla, elegí los ejercicios del catálogo
               y ajustá series, repeticiones y descanso sin escribir nada a mano.
             </p>
           </div>
+          <div className="action-row">
+            <Link className="button-link secondary" to="/routines">
+              Volver a Rutinas
+            </Link>
+          </div>
         </div>
       </div>
+
+      {assignFeedback ? <p className="section-copy">{assignFeedback}</p> : null}
 
       <div className="kpi-grid">
         <article className="kpi-card">
@@ -393,9 +460,14 @@ export function RoutineBuilderPage(): React.ReactElement {
                       <strong>{routine.name}</strong>
                       <p className="muted">{routine.description ?? "Sin descripcion"}</p>
                     </div>
-                    <button type="button" onClick={() => void openRoutine(routine)}>
-                      {isOpen ? "Cerrar" : "Editar"}
-                    </button>
+                    <div className="subtle-actions">
+                      <button type="button" onClick={() => setAssignRoutineId(routine.id)}>
+                        Asignar a alumno
+                      </button>
+                      <button type="button" onClick={() => void openRoutine(routine)}>
+                        {isOpen ? "Cerrar" : "Editar"}
+                      </button>
+                    </div>
                   </div>
 
                   {isOpen ? (
@@ -478,6 +550,33 @@ export function RoutineBuilderPage(): React.ReactElement {
                                             blockType: event.target.value
                                           }))
                                         }
+                                      />
+                                      <Input
+                                        label="Grupo superserie"
+                                        placeholder="A, B..."
+                                        value={draft.supersetGroup}
+                                        onChange={(event) =>
+                                          setDraft((current) => ({
+                                            ...current,
+                                            supersetGroup: event.target.value
+                                          }))
+                                        }
+                                      />
+                                      <Select
+                                        label="Progresion"
+                                        value={draft.progressionType}
+                                        onChange={(event) =>
+                                          setDraft((current) => ({
+                                            ...current,
+                                            progressionType: event.target.value
+                                          }))
+                                        }
+                                        options={[
+                                          { label: "Sin progresion", value: "NONE" },
+                                          { label: "Lineal", value: "LINEAR" },
+                                          { label: "Doble progresion", value: "DOUBLE" },
+                                          { label: "Greyskull LP", value: "GREYSKULL" }
+                                        ]}
                                       />
                                       <Input
                                         label="Observaciones"
@@ -601,6 +700,21 @@ export function RoutineBuilderPage(): React.ReactElement {
                                   name="blockType"
                                   placeholder="superset/circuit"
                                 />
+                                <Input
+                                  label="Grupo superserie"
+                                  name="supersetGroup"
+                                  placeholder="A, B..."
+                                />
+                                <Select
+                                  label="Progresion automatica"
+                                  name="progressionType"
+                                  options={[
+                                    { label: "Sin progresion", value: "NONE" },
+                                    { label: "Lineal", value: "LINEAR" },
+                                    { label: "Doble progresion", value: "DOUBLE" },
+                                    { label: "Greyskull LP", value: "GREYSKULL" }
+                                  ]}
+                                />
                                 <Input label="Observaciones" name="notes" />
                                 <div className="form-actions">
                                   <button type="submit" disabled={!selectedExerciseId}>
@@ -622,6 +736,31 @@ export function RoutineBuilderPage(): React.ReactElement {
           <EmptyState title="Todavia no creaste ninguna rutina. Empeza desde cero o usa una plantilla." />
         )}
       </section>
+
+      <Modal
+        title="Asignar rutina a un alumno"
+        open={assignRoutineId !== null}
+        onClose={() => setAssignRoutineId(null)}
+      >
+        <form className="form-grid" onSubmit={(event) => void assignToStudent(event)}>
+          <EntitySelect
+            label="Alumno"
+            options={students.map((student) => ({
+              id: student.id,
+              label: `${student.firstName} ${student.lastName}`
+            }))}
+            value={selectedStudentId}
+            onChange={setSelectedStudentId}
+            required
+          />
+          <p className="section-copy">Si el alumno ya tenia una rutina activa, queda cancelada.</p>
+          <div className="form-actions">
+            <button type="submit" disabled={!selectedStudentId}>
+              Asignar rutina
+            </button>
+          </div>
+        </form>
+      </Modal>
     </section>
   );
 }

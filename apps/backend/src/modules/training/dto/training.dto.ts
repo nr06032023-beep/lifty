@@ -77,6 +77,9 @@ export class AddRoutineExerciseDto {
   @IsString() exerciseId!: string;
   @IsOptional() @IsInt() @Min(1) order?: number;
   @IsOptional() @IsString() blockType?: string;
+  @IsOptional() @IsString() supersetGroup?: string;
+  @IsOptional() @IsString() progressionType?: string;
+  @IsOptional() @IsString() progressionConfig?: string;
   @IsOptional() @IsInt() sets?: number;
   @IsOptional() @IsString() reps?: string;
   @IsOptional() @IsInt() timeSeconds?: number;
@@ -89,6 +92,9 @@ export class AddRoutineExerciseDto {
 export class UpdateRoutineExerciseDto {
   @IsOptional() @IsInt() @Min(1) order?: number;
   @IsOptional() @IsString() blockType?: string;
+  @IsOptional() @IsString() supersetGroup?: string;
+  @IsOptional() @IsString() progressionType?: string;
+  @IsOptional() @IsString() progressionConfig?: string;
   @IsOptional() @IsInt() sets?: number;
   @IsOptional() @IsString() reps?: string;
   @IsOptional() @IsInt() timeSeconds?: number;
@@ -112,16 +118,20 @@ export class CreateWorkoutDto {
   @IsOptional() @IsString() routineAssignmentId?: string;
   @IsOptional() @IsString() routineVersionId?: string;
   @IsOptional() @IsString() notes?: string;
+  @IsOptional() @IsNumber() bodyWeight?: number;
 }
 
 export class AddWorkoutSetDto {
   @IsString() exerciseId!: string;
   @IsInt() @Min(1) setNumber!: number;
+  @IsOptional() @IsString() clientMutationId?: string;
   @IsOptional() @IsInt() reps?: number;
   @IsOptional() @IsNumber() weight?: number;
   @IsOptional() @IsInt() timeSeconds?: number;
   @IsOptional() @IsNumber() distanceMeters?: number;
-  @IsOptional() @IsInt() rpe?: number;
+  @IsOptional() @IsNumber() rpe?: number;
+  @IsOptional() @IsNumber() rir?: number;
+  @IsOptional() @IsBoolean() isWarmup?: boolean;
   @IsOptional() @IsString() notes?: string;
 }
 
@@ -156,4 +166,38 @@ export class TrainingCommentDto {
   @IsOptional() @IsString() routineId?: string;
   @IsString() authorType!: string;
   @IsString() message!: string;
+}
+
+export enum AssignmentStatusDto {
+  ACTIVE = "ACTIVE",
+  COMPLETED = "COMPLETED",
+  CANCELLED = "CANCELLED"
+}
+
+export class UpdateAssignmentStatusDto {
+  @IsString() organizationId!: string;
+  @IsEnum(AssignmentStatusDto) status!: AssignmentStatusDto;
+}
+
+export class PersonalizeRoutineDto {
+  @IsString() organizationId!: string;
+  @IsString() studentId!: string;
+  @IsOptional() @IsString() trainerId?: string;
+}
+
+export class AssessmentDto {
+  @IsString() organizationId!: string;
+  @IsString() studentId!: string;
+  @IsOptional() @IsString() trainerId?: string;
+  @IsOptional() @IsString() title?: string;
+  @IsOptional() @IsNumber() weight?: number;
+  @IsOptional() @IsNumber() height?: number;
+  @IsOptional() @IsNumber() bmi?: number;
+  @IsOptional() @IsNumber() bodyFat?: number;
+  @IsOptional() @IsNumber() muscleMass?: number;
+  @IsOptional() @IsString() circumferences?: string;
+  @IsOptional() @IsString() skinfolds?: string;
+  @IsOptional() @IsString() observations?: string;
+  @IsOptional() @IsString() photoUrl?: string;
+  @IsOptional() @IsISO8601() assessedAt?: string;
 }

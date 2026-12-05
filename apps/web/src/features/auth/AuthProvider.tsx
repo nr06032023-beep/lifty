@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useMemo, useState } from "react
 import type { PropsWithChildren } from "react";
 
 import { apiClient } from "../../shared/http/http-client";
+import { startAuthentication } from "@simplewebauthn/browser";
 
 export type AccountType = "SUPER_ADMIN" | "ADMIN" | "TRAINER" | "STUDENT";
 
@@ -38,6 +39,7 @@ type AuthState = {
   status: "anonymous" | "authenticated";
   user: CurrentUser | null;
   login: (email: string, password: string) => Promise<CurrentUser>;
+  loginWithPasskey: (email: string) => Promise<CurrentUser>;
   logout: () => Promise<void>;
 };
 
@@ -55,9 +57,7 @@ export function AuthProvider({ children }: PropsWithChildren): React.ReactElemen
     return storedUser ? normalizeStoredUser(JSON.parse(storedUser) as Partial<CurrentUser>) : null;
   });
 
-  const login = useCallback(async (email: string, password: string) => {
-    const result = await apiClient.post<LoginResponse>("/core/auth/login", { email, password });
-
+  const persistLogin = useCallback((result: LoginResponse): CurrentUser => {
     window.localStorage.setItem("lifty.accessToken", result.accessToken);
     window.localStorage.setItem("lifty.refreshToken", result.refreshToken);
     window.localStorage.setItem("lifty.user", JSON.stringify(result.user));
@@ -74,6 +74,26 @@ export function AuthProvider({ children }: PropsWithChildren): React.ReactElemen
     setUser(result.user);
     return result.user;
   }, []);
+  const login = useCallback(
+    async (email: string, password: string) =>
+      persistLogin(await apiClient.post<LoginResponse>("/core/auth/login", { email, password })),
+    [persistLogin]
+  );
+  const loginWithPasskey = useCallback(
+    async (email: string) => {
+      const options = await apiClient.post<
+        Parameters<typeof startAuthentication>[0]["optionsJSON"]
+      >("/core/auth/passkeys/authenticate/options", { email });
+      const response = await startAuthentication({ optionsJSON: options });
+      return persistLogin(
+        await apiClient.post<LoginResponse>("/core/auth/passkeys/authenticate/verify", {
+          email,
+          response
+        })
+      );
+    },
+    [persistLogin]
+  );
 
   const logout = useCallback(async () => {
     const refreshToken = window.localStorage.getItem("lifty.refreshToken");
@@ -96,9 +116,10 @@ export function AuthProvider({ children }: PropsWithChildren): React.ReactElemen
       status: user ? "authenticated" : "anonymous",
       user,
       login,
+      loginWithPasskey,
       logout
     }),
-    [login, logout, user]
+    [login, loginWithPasskey, logout, user]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

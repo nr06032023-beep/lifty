@@ -2,6 +2,8 @@ import { Body, Controller, Get, Inject, Post, Req, UnauthorizedException } from 
 
 import type { AuthenticatedRequest } from "./authenticated-request.js";
 import { AuthService } from "./auth.service.js";
+import { PasskeyService } from "./passkey.service.js";
+import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 import { ChangePasswordDto } from "./dto/change-password.dto.js";
 import { LoginDto } from "./dto/login.dto.js";
 import { LogoutDto } from "./dto/logout.dto.js";
@@ -11,7 +13,10 @@ import { VerifyEmailDto } from "./dto/verify-email.dto.js";
 
 @Controller("core/auth")
 export class AuthController {
-  constructor(@Inject(AuthService) private readonly auth: AuthService) {}
+  constructor(
+    @Inject(AuthService) private readonly auth: AuthService,
+    @Inject(PasskeyService) private readonly passkeys: PasskeyService
+  ) {}
 
   @Post("login")
   login(@Body() input: LoginDto) {
@@ -55,5 +60,38 @@ export class AuthController {
     }
 
     return request.user;
+  }
+
+  @Post("passkeys/register/options")
+  passkeyRegistrationOptions(@Req() request: AuthenticatedRequest) {
+    if (!request.user) throw new UnauthorizedException("Authenticated user is required.");
+    return this.passkeys.registrationOptions(request.user);
+  }
+
+  @Post("passkeys/register/verify")
+  passkeyRegistrationVerify(
+    @Req() request: AuthenticatedRequest,
+    @Body() input: { response: RegistrationResponseJSON; name?: string }
+  ) {
+    if (!request.user) throw new UnauthorizedException("Authenticated user is required.");
+    return this.passkeys.verifyRegistration(request.user, input.response, input.name);
+  }
+
+  @Post("passkeys/authenticate/options")
+  passkeyAuthenticationOptions(@Body() input: { email: string }) {
+    return this.passkeys.authenticationOptions(input.email);
+  }
+
+  @Post("passkeys/authenticate/verify")
+  passkeyAuthenticationVerify(
+    @Body() input: { email: string; response: AuthenticationResponseJSON }
+  ) {
+    return this.passkeys.verifyAuthentication(input.email, input.response);
+  }
+
+  @Get("passkeys")
+  listPasskeys(@Req() request: AuthenticatedRequest) {
+    if (!request.user) throw new UnauthorizedException("Authenticated user is required.");
+    return this.passkeys.list(request.user);
   }
 }

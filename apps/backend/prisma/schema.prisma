@@ -80,14 +80,6 @@ enum NotificationStatus {
   ARCHIVED
 }
 
-enum OperationalEventType {
-  STUDENT_CREATED
-  MEMBERSHIP_EXPIRATION
-  APPOINTMENT
-  INTERNAL_EVENT
-  REMINDER
-}
-
 enum ExerciseScope {
   GLOBAL
   ORGANIZATION
@@ -132,13 +124,6 @@ enum FitnessGoalType {
   CUSTOM
 }
 
-enum BookingStatus {
-  RESERVED
-  WAITLISTED
-  CONFIRMED
-  CANCELLED
-}
-
 enum ScheduleEventType {
   GROUP_CLASS
   PERSONAL_TRAINING
@@ -146,31 +131,27 @@ enum ScheduleEventType {
   BLOCKED_TIME
 }
 
-enum FileVisibility {
-  STUDENT
-  INTERNAL
-  MEDICAL
-}
-
-enum NotificationChannel {
-  INTERNAL
-  EMAIL
-  WHATSAPP
-  WEB_PUSH
-  PWA_PUSH
-}
-
-enum AutomationStatus {
+enum NutritionPlanStatus {
+  DRAFT
   ACTIVE
-  PAUSED
   ARCHIVED
 }
 
-enum AiRequestStatus {
-  DRAFT
-  REVIEWED
-  APPLIED
-  DISCARDED
+enum MealType {
+  BREAKFAST
+  MID_MORNING
+  LUNCH
+  SNACK
+  PRE_WORKOUT
+  POST_WORKOUT
+  DINNER
+  OTHER
+}
+
+enum NutritionAssignmentStatus {
+  ACTIVE
+  COMPLETED
+  CANCELLED
 }
 
 model Organization {
@@ -189,45 +170,39 @@ model Organization {
   updatedAt     DateTime           @updatedAt
   deletedAt     DateTime?
 
-  branches    Branch[]
-  gyms        Gym[]
-  memberships Membership[]
-  roles       Role[]
-  auditLogs   AuditLog[]
-  students    Student[]
-  trainers    Trainer[]
-  plans       CommercialPlan[]
-  studentMemberships StudentMembership[]
-  attendances AttendanceRecord[]
-  notifications InternalNotification[]
-  operationalEvents OperationalEvent[]
-  businessSettings BusinessSettings?
-  exercises Exercise[]
-  routines Routine[]
-  routineAssignments RoutineAssignment[]
-  workoutSessions WorkoutSession[]
-  fitnessGoals FitnessGoal[]
-  trainingComments TrainingComment[]
-  scheduleEvents ScheduleEvent[]
-  bookings Booking[]
-  physicalAssessments PhysicalAssessment[]
-  nutritionPlans NutritionPlan[]
-  managedFiles ManagedFile[]
-  notificationPreferences NotificationPreference[]
-  advancedReports AdvancedReportSnapshot[]
-  aiRequests AiRequest[]
-  automations AutomationRule[]
-  publicApiKeys PublicApiKey[]
-  webhooks WebhookEndpoint[]
-  saasSubscription SaasSubscription?
-  onboardingProgress OnboardingProgress?
-  technicalEvents TechnicalEvent[]
+  branches             Branch[]
+  gyms                 Gym[]
+  memberships          Membership[]
+  roles                Role[]
+  auditLogs            AuditLog[]
+  students             Student[]
+  trainers             Trainer[]
+  plans                CommercialPlan[]
+  studentMemberships   StudentMembership[]
+  attendances          AttendanceRecord[]
+  notifications        InternalNotification[]
+  businessSettings     BusinessSettings?
+  exercises            Exercise[]
+  routines             Routine[]
+  routineAssignments   RoutineAssignment[]
+  workoutSessions      WorkoutSession[]
+  fitnessGoals         FitnessGoal[]
+  trainingComments     TrainingComment[]
+  scheduleEvents       ScheduleEvent[]
+  physicalAssessments  PhysicalAssessment[]
+  nutritionPlans       NutritionPlan[]
+  nutritionAssignments NutritionAssignment[]
+  foodItems            FoodItem[]
+  nutritionLogs        NutritionLogEntry[]
+  saasSubscription     SaasSubscription?
+  onboardingProgress   OnboardingProgress?
+  technicalEvents      TechnicalEvent[]
 
   @@index([status])
 }
 
 model Branch {
-  id             String   @id @default(cuid())
+  id             String             @id @default(cuid())
   organizationId String
   name           String
   address        String?
@@ -235,11 +210,11 @@ model Branch {
   openingHours   String?
   contactPhone   String?
   status         OrganizationStatus @default(ACTIVE)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
   deletedAt      DateTime?
 
-  organization Organization @relation(fields: [organizationId], references: [id])
+  organization Organization       @relation(fields: [organizationId], references: [id])
   gyms         Gym[]
   trainers     Trainer[]
   attendances  AttendanceRecord[]
@@ -249,13 +224,13 @@ model Branch {
 }
 
 model Gym {
-  id             String   @id @default(cuid())
+  id             String    @id @default(cuid())
   organizationId String
   branchId       String?
   name           String
   address        String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
   deletedAt      DateTime?
 
   organization Organization @relation(fields: [organizationId], references: [id])
@@ -288,6 +263,8 @@ model User {
   auditLogs          AuditLog[]
   trainerProfiles    Trainer[]
   studentProfiles    Student[]
+  passkeys           PasskeyCredential[]
+  webAuthnChallenges WebAuthnChallenge[]
 }
 
 model Membership {
@@ -312,16 +289,16 @@ model Membership {
 }
 
 model Role {
-  id             String    @id @default(cuid())
+  id             String          @id @default(cuid())
   organizationId String?
   name           String
   description    String?
   systemRole     MembershipRole?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
   deletedAt      DateTime?
 
-  organization Organization?     @relation(fields: [organizationId], references: [id])
+  organization Organization?    @relation(fields: [organizationId], references: [id])
   memberships  Membership[]
   permissions  RolePermission[]
 
@@ -382,20 +359,19 @@ model Student {
   updatedAt      DateTime      @updatedAt
   deletedAt      DateTime?
 
-  organization Organization @relation(fields: [organizationId], references: [id])
-  user         User?        @relation(fields: [userId], references: [id])
-  memberships StudentMembership[]
-  attendances  AttendanceRecord[]
-  routineAssignments RoutineAssignment[]
-  workoutSessions WorkoutSession[]
-  bodyMetrics BodyMetric[]
-  progressPhotos ProgressPhoto[]
-  fitnessGoals FitnessGoal[]
-  trainingComments TrainingComment[]
-  bookings Booking[]
-  physicalAssessments PhysicalAssessment[]
+  organization         Organization          @relation(fields: [organizationId], references: [id])
+  user                 User?                 @relation(fields: [userId], references: [id])
+  memberships          StudentMembership[]
+  attendances          AttendanceRecord[]
+  routineAssignments   RoutineAssignment[]
+  workoutSessions      WorkoutSession[]
+  bodyMetrics          BodyMetric[]
+  progressPhotos       ProgressPhoto[]
+  fitnessGoals         FitnessGoal[]
+  trainingComments     TrainingComment[]
+  physicalAssessments  PhysicalAssessment[]
   nutritionAssignments NutritionAssignment[]
-  managedFiles ManagedFile[]
+  nutritionLogs        NutritionLogEntry[]
 
   @@unique([organizationId, email])
   @@index([organizationId])
@@ -419,14 +395,15 @@ model Trainer {
   updatedAt      DateTime      @updatedAt
   deletedAt      DateTime?
 
-  organization Organization @relation(fields: [organizationId], references: [id])
-  branch       Branch?      @relation(fields: [branchId], references: [id])
-  user         User?        @relation(fields: [userId], references: [id])
-  routines    Routine[]
-  fitnessGoals FitnessGoal[]
-  trainingComments TrainingComment[]
-  scheduleEvents ScheduleEvent[]
-  nutritionPlans NutritionPlan[]
+  organization        Organization         @relation(fields: [organizationId], references: [id])
+  branch              Branch?              @relation(fields: [branchId], references: [id])
+  user                User?                @relation(fields: [userId], references: [id])
+  routines            Routine[]
+  fitnessGoals        FitnessGoal[]
+  trainingComments    TrainingComment[]
+  scheduleEvents      ScheduleEvent[]
+  nutritionPlans      NutritionPlan[]
+  physicalAssessments PhysicalAssessment[]
 
   @@unique([organizationId, email])
   @@index([organizationId])
@@ -450,7 +427,7 @@ model CommercialPlan {
   updatedAt      DateTime   @updatedAt
   deletedAt      DateTime?
 
-  organization Organization @relation(fields: [organizationId], references: [id])
+  organization Organization        @relation(fields: [organizationId], references: [id])
   memberships  StudentMembership[]
 
   @@unique([organizationId, name])
@@ -470,10 +447,10 @@ model StudentMembership {
   createdAt      DateTime                @default(now())
   updatedAt      DateTime                @updatedAt
 
-  organization Organization      @relation(fields: [organizationId], references: [id])
-  student      Student           @relation(fields: [studentId], references: [id])
-  plan         CommercialPlan    @relation(fields: [planId], references: [id])
-  renewedFrom  StudentMembership? @relation("MembershipRenewals", fields: [renewedFromId], references: [id])
+  organization Organization        @relation(fields: [organizationId], references: [id])
+  student      Student             @relation(fields: [studentId], references: [id])
+  plan         CommercialPlan      @relation(fields: [planId], references: [id])
+  renewedFrom  StudentMembership?  @relation("MembershipRenewals", fields: [renewedFromId], references: [id])
   renewals     StudentMembership[] @relation("MembershipRenewals")
 
   @@index([organizationId])
@@ -503,24 +480,6 @@ model AttendanceRecord {
   @@index([occurredAt])
 }
 
-model OperationalEvent {
-  id             String               @id @default(cuid())
-  organizationId String
-  type           OperationalEventType
-  title          String
-  description    String?
-  startsAt       DateTime
-  endsAt         DateTime?
-  createdAt      DateTime             @default(now())
-  updatedAt      DateTime             @updatedAt
-
-  organization Organization @relation(fields: [organizationId], references: [id])
-
-  @@index([organizationId])
-  @@index([startsAt])
-  @@index([type])
-}
-
 model InternalNotification {
   id             String             @id @default(cuid())
   organizationId String
@@ -539,17 +498,17 @@ model InternalNotification {
 }
 
 model BusinessSettings {
-  id                         String   @id @default(cuid())
-  organizationId             String   @unique
-  openingHours               String?
-  membershipPolicies         String?
-  attendanceSettings         String?
-  fiscalData                 String?
-  currency                   String
-  language                   String
-  generalPreferences         String?
-  createdAt                  DateTime @default(now())
-  updatedAt                  DateTime @updatedAt
+  id                 String   @id @default(cuid())
+  organizationId     String   @unique
+  openingHours       String?
+  membershipPolicies String?
+  attendanceSettings String?
+  fiscalData         String?
+  currency           String
+  language           String
+  generalPreferences String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id])
 }
@@ -575,7 +534,7 @@ model Exercise {
   updatedAt        DateTime        @updatedAt
   archivedAt       DateTime?
 
-  organization Organization? @relation(fields: [organizationId], references: [id])
+  organization Organization?     @relation(fields: [organizationId], references: [id])
   routineItems RoutineExercise[]
   workoutSets  WorkoutSet[]
 
@@ -598,8 +557,8 @@ model Routine {
   updatedAt      DateTime      @updatedAt
   archivedAt     DateTime?
 
-  organization Organization? @relation(fields: [organizationId], references: [id])
-  trainer      Trainer?     @relation(fields: [trainerId], references: [id])
+  organization Organization?       @relation(fields: [organizationId], references: [id])
+  trainer      Trainer?            @relation(fields: [trainerId], references: [id])
   versions     RoutineVersion[]
   assignments  RoutineAssignment[]
 
@@ -609,13 +568,13 @@ model Routine {
 }
 
 model RoutineVersion {
-  id          String   @id @default(cuid())
-  routineId   String
-  version     Int
-  notes       String?
-  createdAt   DateTime @default(now())
+  id        String   @id @default(cuid())
+  routineId String
+  version   Int
+  notes     String?
+  createdAt DateTime @default(now())
 
-  routine     Routine @relation(fields: [routineId], references: [id])
+  routine     Routine             @relation(fields: [routineId], references: [id])
   exercises   RoutineExercise[]
   assignments RoutineAssignment[]
   workouts    WorkoutSession[]
@@ -625,18 +584,21 @@ model RoutineVersion {
 }
 
 model RoutineExercise {
-  id               String   @id @default(cuid())
-  routineVersionId String
-  exerciseId       String
-  order            Int
-  blockType        String?
-  sets             Int?
-  reps             String?
-  timeSeconds      Int?
-  suggestedWeight  String?
-  restSeconds      Int?
-  tempo            String?
-  notes            String?
+  id                String  @id @default(cuid())
+  routineVersionId  String
+  exerciseId        String
+  order             Int
+  blockType         String?
+  supersetGroup     String?
+  progressionType   String? @default("NONE")
+  progressionConfig String?
+  sets              Int?
+  reps              String?
+  timeSeconds       Int?
+  suggestedWeight   String?
+  restSeconds       Int?
+  tempo             String?
+  notes             String?
 
   routineVersion RoutineVersion @relation(fields: [routineVersionId], references: [id])
   exercise       Exercise       @relation(fields: [exerciseId], references: [id])
@@ -654,12 +616,13 @@ model RoutineAssignment {
   startsAt         DateTime
   endsAt           DateTime?
   status           RoutineAssignmentStatus @default(ACTIVE)
+  weeklySchedule   String?
   createdAt        DateTime                @default(now())
 
-  organization   Organization   @relation(fields: [organizationId], references: [id])
-  student        Student        @relation(fields: [studentId], references: [id])
-  routine        Routine        @relation(fields: [routineId], references: [id])
-  routineVersion RoutineVersion @relation(fields: [routineVersionId], references: [id])
+  organization   Organization     @relation(fields: [organizationId], references: [id])
+  student        Student          @relation(fields: [studentId], references: [id])
+  routine        Routine          @relation(fields: [routineId], references: [id])
+  routineVersion RoutineVersion   @relation(fields: [routineVersionId], references: [id])
   workouts       WorkoutSession[]
 
   @@index([organizationId])
@@ -677,6 +640,8 @@ model WorkoutSession {
   startedAt           DateTime      @default(now())
   completedAt         DateTime?
   notes               String?
+  bodyWeight          Float?
+  durationSeconds     Int?
   createdAt           DateTime      @default(now())
 
   organization      Organization       @relation(fields: [organizationId], references: [id])
@@ -692,15 +657,19 @@ model WorkoutSession {
 }
 
 model WorkoutSet {
-  id               String  @id @default(cuid())
+  id               String   @id @default(cuid())
   workoutSessionId String
   exerciseId       String
   setNumber        Int
+  clientMutationId String?  @unique
   reps             Int?
   weight           Float?
   timeSeconds      Int?
   distanceMeters   Float?
-  rpe              Int?
+  rpe              Float?
+  rir              Float?
+  isWarmup         Boolean  @default(false)
+  completedAt      DateTime @default(now())
   notes            String?
 
   workoutSession WorkoutSession @relation(fields: [workoutSessionId], references: [id])
@@ -708,6 +677,37 @@ model WorkoutSet {
 
   @@index([workoutSessionId])
   @@index([exerciseId])
+}
+
+model PasskeyCredential {
+  id         String    @id
+  userId     String
+  publicKey  Bytes
+  counter    BigInt    @default(0)
+  transports String?
+  deviceType String?
+  backedUp   Boolean   @default(false)
+  name       String?
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model WebAuthnChallenge {
+  id        String   @id @default(cuid())
+  userId    String?
+  challenge String   @unique
+  purpose   String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 model BodyMetric {
@@ -798,35 +798,18 @@ model ScheduleEvent {
 
   organization Organization @relation(fields: [organizationId], references: [id])
   trainer      Trainer?     @relation(fields: [trainerId], references: [id])
-  bookings     Booking[]
 
   @@index([organizationId])
   @@index([trainerId])
   @@index([startsAt])
 }
 
-model Booking {
-  id              String        @id @default(cuid())
-  organizationId  String
-  scheduleEventId String
-  studentId       String
-  status          BookingStatus @default(RESERVED)
-  createdAt       DateTime      @default(now())
-  cancelledAt     DateTime?
-
-  organization  Organization  @relation(fields: [organizationId], references: [id])
-  scheduleEvent ScheduleEvent @relation(fields: [scheduleEventId], references: [id])
-  student       Student       @relation(fields: [studentId], references: [id])
-
-  @@unique([scheduleEventId, studentId])
-  @@index([organizationId])
-  @@index([studentId])
-}
-
 model PhysicalAssessment {
   id             String   @id @default(cuid())
   organizationId String
   studentId      String
+  trainerId      String?
+  title          String?
   weight         Float?
   height         Float?
   bmi            Float?
@@ -840,142 +823,154 @@ model PhysicalAssessment {
 
   organization Organization @relation(fields: [organizationId], references: [id])
   student      Student      @relation(fields: [studentId], references: [id])
+  trainer      Trainer?     @relation(fields: [trainerId], references: [id])
 
   @@index([organizationId])
   @@index([studentId])
+  @@index([trainerId])
 }
 
 model NutritionPlan {
-  id             String   @id @default(cuid())
+  id             String              @id @default(cuid())
   organizationId String
   trainerId      String?
   name           String
   objective      String?
-  content        String
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  content        String?
+  status         NutritionPlanStatus @default(DRAFT)
+  currentVersion Int                 @default(1)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  archivedAt     DateTime?
 
-  organization Organization @relation(fields: [organizationId], references: [id])
-  trainer      Trainer?     @relation(fields: [trainerId], references: [id])
+  organization Organization           @relation(fields: [organizationId], references: [id])
+  trainer      Trainer?               @relation(fields: [trainerId], references: [id])
+  versions     NutritionPlanVersion[]
   assignments  NutritionAssignment[]
 
   @@index([organizationId])
+  @@index([status])
+}
+
+model NutritionPlanVersion {
+  id              String   @id @default(cuid())
+  nutritionPlanId String
+  version         Int
+  notes           String?
+  targetCalories  Int?
+  targetProteinG  Int?
+  targetCarbsG    Int?
+  targetFatG      Int?
+  createdAt       DateTime @default(now())
+
+  nutritionPlan NutritionPlan         @relation(fields: [nutritionPlanId], references: [id])
+  meals         NutritionMeal[]
+  assignments   NutritionAssignment[]
+
+  @@unique([nutritionPlanId, version])
+  @@index([nutritionPlanId])
+}
+
+model NutritionMeal {
+  id                     String  @id @default(cuid())
+  nutritionPlanVersionId String
+  dayOfWeek              Int?
+  order                  Int
+  name                   String
+  time                   String?
+  notes                  String?
+
+  version NutritionPlanVersion @relation(fields: [nutritionPlanVersionId], references: [id])
+  items   NutritionMealItem[]
+
+  @@index([nutritionPlanVersionId])
+}
+
+model NutritionMealItem {
+  id       String  @id @default(cuid())
+  mealId   String
+  foodName String
+  quantity Float?
+  unit     String?
+  calories Int?
+  proteinG Float?
+  carbsG   Float?
+  fatG     Float?
+  notes    String?
+
+  meal NutritionMeal @relation(fields: [mealId], references: [id])
+
+  @@index([mealId])
 }
 
 model NutritionAssignment {
-  id              String   @id @default(cuid())
-  nutritionPlanId String
-  studentId       String
-  notes           String?
-  assignedAt      DateTime @default(now())
+  id                     String                    @id @default(cuid())
+  organizationId         String
+  nutritionPlanId        String
+  nutritionPlanVersionId String?
+  studentId              String
+  status                 NutritionAssignmentStatus @default(ACTIVE)
+  notes                  String?
+  startsAt               DateTime                  @default(now())
+  endsAt                 DateTime?
+  assignedAt             DateTime                  @default(now())
 
-  nutritionPlan NutritionPlan @relation(fields: [nutritionPlanId], references: [id])
-  student       Student       @relation(fields: [studentId], references: [id])
-
-  @@index([studentId])
-}
-
-model ManagedFile {
-  id             String         @id @default(cuid())
-  organizationId String
-  studentId      String?
-  name           String
-  fileType       String
-  url            String
-  visibility     FileVisibility @default(INTERNAL)
-  createdAt      DateTime       @default(now())
-
-  organization Organization @relation(fields: [organizationId], references: [id])
-  student      Student?     @relation(fields: [studentId], references: [id])
+  organization  Organization          @relation(fields: [organizationId], references: [id])
+  nutritionPlan NutritionPlan         @relation(fields: [nutritionPlanId], references: [id])
+  planVersion   NutritionPlanVersion? @relation(fields: [nutritionPlanVersionId], references: [id])
+  student       Student               @relation(fields: [studentId], references: [id])
 
   @@index([organizationId])
   @@index([studentId])
-}
-
-model NotificationPreference {
-  id             String              @id @default(cuid())
-  organizationId String
-  channel        NotificationChannel
-  enabled        Boolean             @default(true)
-  settings       String?
-
-  organization Organization @relation(fields: [organizationId], references: [id])
-
-  @@unique([organizationId, channel])
-}
-
-model AdvancedReportSnapshot {
-  id             String   @id @default(cuid())
-  organizationId String
-  type           String
-  payload        String
-  createdAt      DateTime @default(now())
-
-  organization Organization @relation(fields: [organizationId], references: [id])
-
-  @@index([organizationId])
-  @@index([type])
-}
-
-model AiRequest {
-  id             String          @id @default(cuid())
-  organizationId String
-  studentId      String?
-  trainerId      String?
-  task           String
-  prompt         String
-  suggestion     String?
-  status         AiRequestStatus @default(DRAFT)
-  createdAt      DateTime        @default(now())
-  reviewedAt     DateTime?
-
-  organization Organization @relation(fields: [organizationId], references: [id])
-
-  @@index([organizationId])
   @@index([status])
 }
 
-model AutomationRule {
-  id             String           @id @default(cuid())
-  organizationId String
+model FoodItem {
+  id             String        @id @default(cuid())
+  organizationId String?
+  scope          ExerciseScope @default(GLOBAL)
   name           String
-  trigger        String
-  action         String
-  status         AutomationStatus @default(ACTIVE)
-  createdAt      DateTime         @default(now())
+  category       String?
+  servingLabel   String?
+  servingGrams   Float?
+  caloriesPer100 Float
+  proteinPer100  Float
+  carbsPer100    Float
+  fatPer100      Float
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  archivedAt     DateTime?
 
-  organization Organization @relation(fields: [organizationId], references: [id])
+  organization Organization?       @relation(fields: [organizationId], references: [id])
+  logEntries   NutritionLogEntry[]
 
   @@index([organizationId])
-  @@index([status])
+  @@index([name])
 }
 
-model PublicApiKey {
+model NutritionLogEntry {
   id             String   @id @default(cuid())
   organizationId String
-  name           String
-  tokenHash      String   @unique
-  permissions    String?
-  revokedAt      DateTime?
+  studentId      String
+  foodItemId     String?
+  foodName       String
+  mealType       MealType @default(OTHER)
+  quantityGrams  Float?
+  servings       Float?
+  calories       Float
+  proteinG       Float
+  carbsG         Float
+  fatG           Float
+  notes          String?
+  loggedDate     DateTime
   createdAt      DateTime @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id])
+  student      Student      @relation(fields: [studentId], references: [id])
+  foodItem     FoodItem?    @relation(fields: [foodItemId], references: [id])
 
   @@index([organizationId])
-}
-
-model WebhookEndpoint {
-  id             String   @id @default(cuid())
-  organizationId String
-  url            String
-  events         String
-  secretHash     String?
-  enabled        Boolean  @default(true)
-  createdAt      DateTime @default(now())
-
-  organization Organization @relation(fields: [organizationId], references: [id])
-
-  @@index([organizationId])
+  @@index([studentId, loggedDate])
 }
 
 model SaasSubscription {
@@ -988,19 +983,19 @@ model SaasSubscription {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  organization Organization @relation(fields: [organizationId], references: [id])
+  organization Organization          @relation(fields: [organizationId], references: [id])
   payments     SubscriptionPayment[]
 }
 
 model SubscriptionPayment {
-  id             String   @id @default(cuid())
+  id             String    @id @default(cuid())
   subscriptionId String
   amountCents    Int
   currency       String
   status         String
   reference      String?
   paidAt         DateTime?
-  createdAt      DateTime @default(now())
+  createdAt      DateTime  @default(now())
 
   subscription SaasSubscription @relation(fields: [subscriptionId], references: [id])
 
@@ -1009,18 +1004,18 @@ model SubscriptionPayment {
 }
 
 model OnboardingProgress {
-  id                         String   @id @default(cuid())
-  organizationId             String   @unique
-  status                     String   @default("IN_PROGRESS")
-  welcomeCompleted           Boolean  @default(false)
-  adminCreated               Boolean  @default(false)
-  gymConfigured              Boolean  @default(false)
-  trainersInvited            Boolean  @default(false)
-  employeesInvited           Boolean  @default(false)
-  recommendedSetupCompleted  Boolean  @default(false)
-  notes                      String?
-  createdAt                  DateTime @default(now())
-  updatedAt                  DateTime @updatedAt
+  id                        String   @id @default(cuid())
+  organizationId            String   @unique
+  status                    String   @default("IN_PROGRESS")
+  welcomeCompleted          Boolean  @default(false)
+  adminCreated              Boolean  @default(false)
+  gymConfigured             Boolean  @default(false)
+  trainersInvited           Boolean  @default(false)
+  employeesInvited          Boolean  @default(false)
+  recommendedSetupCompleted Boolean  @default(false)
+  notes                     String?
+  createdAt                 DateTime @default(now())
+  updatedAt                 DateTime @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id])
 
@@ -1028,15 +1023,15 @@ model OnboardingProgress {
 }
 
 model HelpArticle {
-  id          String   @id @default(cuid())
-  role        String
-  category    String
-  title       String
-  content     String
-  videoUrl    String?
-  published   Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id        String   @id @default(cuid())
+  role      String
+  category  String
+  title     String
+  content   String
+  videoUrl  String?
+  published Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([role])
   @@index([category])
@@ -1056,15 +1051,15 @@ model ReleaseNote {
 }
 
 model ProductionValidationItem {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   area      String
   name      String
-  status    String   @default("PENDING")
-  severity  String   @default("MEDIUM")
+  status    String    @default("PENDING")
+  severity  String    @default("MEDIUM")
   notes     String?
   checkedAt DateTime?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
 
   @@unique([area, name])
   @@index([status])
@@ -1072,14 +1067,14 @@ model ProductionValidationItem {
 }
 
 model CommercialContact {
-  id             String   @id @default(cuid())
-  gymName        String
-  contactName    String
-  email          String
-  phone          String?
-  message        String?
-  status         String   @default("NEW")
-  createdAt      DateTime @default(now())
+  id          String   @id @default(cuid())
+  gymName     String
+  contactName String
+  email       String
+  phone       String?
+  message     String?
+  status      String   @default("NEW")
+  createdAt   DateTime @default(now())
 
   @@index([email])
   @@index([status])

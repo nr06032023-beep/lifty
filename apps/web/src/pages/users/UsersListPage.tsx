@@ -11,9 +11,17 @@ import type { User } from "./types";
 export function UsersListPage(): React.ReactElement {
   const [users, setUsers] = useState<User[] | null>(null);
 
-  useEffect(() => {
+  const reload = (): void => {
     void apiClient.get<User[]>("/core/users").then(setUsers);
-  }, []);
+  };
+
+  useEffect(reload, []);
+
+  async function removeUser(user: User): Promise<void> {
+    if (!window.confirm(`Archivar al usuario ${user.firstName} ${user.lastName}?`)) return;
+    await apiClient.delete(`/core/users/${user.id}`);
+    reload();
+  }
 
   return (
     <section className="page-surface">
@@ -37,7 +45,10 @@ export function UsersListPage(): React.ReactElement {
                 <Badge>{user.status}</Badge>
               </td>
               <td>
-                <Link to={`/users/${user.id}/edit`}>Editar</Link>
+                <Link to={`/users/${user.id}/edit`}>Editar</Link>{" "}
+                <button type="button" onClick={() => void removeUser(user)}>
+                  Archivar
+                </button>
               </td>
             </tr>
           ))}

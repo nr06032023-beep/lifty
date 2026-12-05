@@ -1,11 +1,14 @@
-import { Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 
 import { AuditService } from "../core/audit/audit.service.js";
+import { assertStaff, resolveStudentScope } from "../core/auth/student-scope.js";
+import type { PublicUser } from "../core/users/public-user.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import type {
   AddRoutineExerciseDto,
   AddWorkoutSetDto,
+  AssessmentDto,
   AssignRoutineDto,
   BodyMetricDto,
   CloneRoutineFromTemplateDto,
@@ -13,12 +16,15 @@ import type {
   CreateRoutineDto,
   CreateWorkoutDto,
   FitnessGoalDto,
+  PersonalizeRoutineDto,
   ProgressPhotoDto,
   TrainingCommentDto,
+  UpdateAssignmentStatusDto,
   UpdateExerciseDto,
   UpdateRoutineExerciseDto
 } from "./dto/training.dto.js";
-import { ExerciseScopeDto } from "./dto/training.dto.js";
+import { AssignmentStatusDto, ExerciseScopeDto } from "./dto/training.dto.js";
+import { buildMuscleBalance, buildPersonalRecords } from "./training-insights.js";
 
 type PagedResult<T> = {
   data: T[];
@@ -155,7 +161,8 @@ export class TrainingService {
     private readonly audit: AuditService
   ) {}
 
-  async createExercise(input: CreateExerciseDto) {
+  async createExercise(input: CreateExerciseDto, user?: PublicUser) {
+    assertStaff(user);
     const exercise = await this.prisma.exercise.create({
       data: {
         organizationId:
@@ -201,7 +208,8 @@ export class TrainingService {
     return { data, total, page: p, limit: l };
   }
 
-  async archiveExercise(id: string) {
+  async archiveExercise(id: string, user?: PublicUser) {
+    assertStaff(user);
     return this.prisma.exercise.update({
       where: { id },
       data: { status: "ARCHIVED", archivedAt: new Date() }
@@ -237,7 +245,8 @@ export class TrainingService {
     return exercise;
   }
 
-  async createRoutine(input: CreateRoutineDto) {
+  async createRoutine(input: CreateRoutineDto, user?: PublicUser) {
+    assertStaff(user);
     const routine = await this.prisma.routine.create({
       data: {
         organizationId: input.organizationId ?? null,
@@ -278,7 +287,8 @@ export class TrainingService {
     });
   }
 
-  async cloneRoutineFromTemplate(input: CloneRoutineFromTemplateDto) {
+  async cloneRoutineFromTemplate(input: CloneRoutineFromTemplateDto, user?: PublicUser) {
+    assertStaff(user);
     const template = await this.prisma.routine.findFirst({
       where: { id: input.templateId, isTemplate: true },
       include: {
@@ -308,6 +318,9 @@ export class TrainingService {
                 exerciseId: item.exerciseId,
                 order: item.order,
                 blockType: item.blockType,
+                supersetGroup: item.supersetGroup,
+                progressionType: item.progressionType,
+                progressionConfig: item.progressionConfig,
                 sets: item.sets,
                 reps: item.reps,
                 timeSeconds: item.timeSeconds,
@@ -353,7 +366,12 @@ export class TrainingService {
     return { data, total, page: p, limit: l };
   }
 
-  async addRoutineExercise(routineVersionId: string, input: AddRoutineExerciseDto) {
+  async addRoutineExercise(
+    routineVersionId: string,
+    input: AddRoutineExerciseDto,
+    user?: PublicUser
+  ) {
+    assertStaff(user);
     const order = input.order ?? (await this.nextRoutineExerciseOrder(routineVersionId));
 
     return this.prisma.routineExercise.create({
@@ -362,6 +380,9 @@ export class TrainingService {
         exerciseId: input.exerciseId,
         order,
         blockType: input.blockType ?? null,
+        supersetGroup: input.supersetGroup ?? null,
+        progressionType: input.progressionType ?? "NONE",
+        progressionConfig: input.progressionConfig ?? null,
         sets: input.sets ?? null,
         reps: input.reps ?? null,
         timeSeconds: input.timeSeconds ?? null,
@@ -383,7 +404,8 @@ export class TrainingService {
     return (last?.order ?? 0) + 1;
   }
 
-  async updateRoutineExercise(id: string, input: UpdateRoutineExerciseDto) {
+  async updateRoutineExercise(id: string, input: UpdateRoutineExerciseDto, user?: PublicUser) {
+    assertStaff(user);
     const existing = await this.prisma.routineExercise.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException("Routine exercise was not found.");
 
@@ -391,6 +413,9 @@ export class TrainingService {
 
     if (input.order !== undefined) data.order = input.order;
     if (input.blockType !== undefined) data.blockType = input.blockType;
+    if (input.supersetGroup !== undefined) data.supersetGroup = input.supersetGroup;
+    if (input.progressionType !== undefined) data.progressionType = input.progressionType;
+    if (input.progressionConfig !== undefined) data.progressionConfig = input.progressionConfig;
     if (input.sets !== undefined) data.sets = input.sets;
     if (input.reps !== undefined) data.reps = input.reps;
     if (input.timeSeconds !== undefined) data.timeSeconds = input.timeSeconds;
@@ -406,7 +431,8 @@ export class TrainingService {
     });
   }
 
-  async removeRoutineExercise(id: string): Promise<{ success: true }> {
+  async removeRoutineExercise(id: string, user?: PublicUser): Promise<{ success: true }> {
+    assertStaff(user);
     const existing = await this.prisma.routineExercise.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException("Routine exercise was not found.");
 
@@ -414,7 +440,15 @@ export class TrainingService {
     return { success: true };
   }
 
-  async getRoutineVersion(id: string) {
+  async getRoutineVersion(id: string, user?: PublicUser) {
+    // Un alumno solo puede leer versiones de rutinas que le fueron asignadas.
+    if (user?.accountType === "STUDENT") {
+      const owned = await this.prisma.routineAssignment.findFirst({
+        where: { routineVersionId: id, studentId: user.studentProfile?.id ?? "" },
+        select: { id: true }
+      });
+      if (!owned) throw new ForbiddenException("Students can only access their own routines.");
+    }
     const version = await this.prisma.routineVersion.findUnique({
       where: { id },
       include: { exercises: { include: { exercise: true }, orderBy: { order: "asc" } } }
@@ -423,26 +457,191 @@ export class TrainingService {
     return version;
   }
 
-  async assignRoutine(input: AssignRoutineDto) {
+  async assignRoutine(input: AssignRoutineDto, user?: PublicUser) {
+    assertStaff(user);
     const routine = await this.prisma.routine.findUnique({
       where: { id: input.routineId },
       include: { versions: { orderBy: { version: "desc" }, take: 1 } }
     });
     const version = routine?.versions.at(0);
     if (!routine || !version) throw new NotFoundException("Routine was not found.");
-    return this.prisma.routineAssignment.create({
+
+    // Un alumno tiene una sola rutina activa: asignar una nueva cancela la anterior.
+    const [, assignment] = await this.prisma.$transaction([
+      this.prisma.routineAssignment.updateMany({
+        where: {
+          organizationId: input.organizationId,
+          studentId: input.studentId,
+          status: "ACTIVE"
+        },
+        data: { status: "CANCELLED" }
+      }),
+      this.prisma.routineAssignment.create({
+        data: {
+          organizationId: input.organizationId,
+          routineId: routine.id,
+          routineVersionId: version.id,
+          studentId: input.studentId,
+          startsAt: new Date(input.startsAt),
+          endsAt: input.endsAt ? new Date(input.endsAt) : null
+        },
+        include: { routine: true, student: true }
+      })
+    ]);
+    return assignment;
+  }
+
+  async updateAssignmentStatus(id: string, input: UpdateAssignmentStatusDto, user?: PublicUser) {
+    assertStaff(user);
+    const assignment = await this.prisma.routineAssignment.findFirst({
+      where: { id, organizationId: input.organizationId }
+    });
+    if (!assignment) throw new NotFoundException("Assignment was not found.");
+    return this.prisma.routineAssignment.update({
+      where: { id },
       data: {
-        organizationId: input.organizationId,
-        routineId: routine.id,
-        routineVersionId: version.id,
-        studentId: input.studentId,
-        startsAt: new Date(input.startsAt),
-        endsAt: input.endsAt ? new Date(input.endsAt) : null
+        status: input.status,
+        endsAt: input.status === AssignmentStatusDto.ACTIVE ? assignment.endsAt : new Date()
       }
     });
   }
 
-  async listAssignments(organizationId: string, studentId?: string, page?: string, limit?: string) {
+  /**
+   * Clona una rutina como copia personal del alumno y se la asigna,
+   * cancelando la asignación activa previa. Devuelve la rutina clonada con su
+   * versión para abrir directo el builder.
+   */
+  async personalizeRoutine(routineId: string, input: PersonalizeRoutineDto, user?: PublicUser) {
+    assertStaff(user);
+    const [source, student] = await Promise.all([
+      this.prisma.routine.findFirst({
+        where: { id: routineId, archivedAt: null },
+        include: {
+          versions: {
+            orderBy: { version: "desc" },
+            take: 1,
+            include: { exercises: { orderBy: { order: "asc" } } }
+          }
+        }
+      }),
+      this.prisma.student.findFirst({
+        where: { id: input.studentId, organizationId: input.organizationId, deletedAt: null }
+      })
+    ]);
+    const sourceVersion = source?.versions.at(0);
+    if (!source || !sourceVersion) throw new NotFoundException("Routine was not found.");
+    if (!student) throw new NotFoundException("Student was not found.");
+
+    const routine = await this.prisma.routine.create({
+      data: {
+        organizationId: input.organizationId,
+        isTemplate: false,
+        trainerId: input.trainerId ?? source.trainerId,
+        name: `${source.name} — ${student.firstName} ${student.lastName}`,
+        description: source.description,
+        status: "ACTIVE",
+        versions: {
+          create: {
+            version: 1,
+            notes: `Personalizada a partir de "${source.name}".`,
+            exercises: {
+              create: sourceVersion.exercises.map((item) => ({
+                exerciseId: item.exerciseId,
+                order: item.order,
+                blockType: item.blockType,
+                supersetGroup: item.supersetGroup,
+                progressionType: item.progressionType,
+                progressionConfig: item.progressionConfig,
+                sets: item.sets,
+                reps: item.reps,
+                timeSeconds: item.timeSeconds,
+                suggestedWeight: item.suggestedWeight,
+                restSeconds: item.restSeconds,
+                tempo: item.tempo,
+                notes: item.notes
+              }))
+            }
+          }
+        }
+      },
+      include: { versions: { include: { exercises: { include: { exercise: true } } } } }
+    });
+
+    const version = routine.versions.at(0);
+    if (!version) throw new NotFoundException("Routine version was not created.");
+    await this.prisma.$transaction([
+      this.prisma.routineAssignment.updateMany({
+        where: { organizationId: input.organizationId, studentId: student.id, status: "ACTIVE" },
+        data: { status: "CANCELLED" }
+      }),
+      this.prisma.routineAssignment.create({
+        data: {
+          organizationId: input.organizationId,
+          routineId: routine.id,
+          routineVersionId: version.id,
+          studentId: student.id,
+          startsAt: new Date()
+        }
+      })
+    ]);
+    await this.audit.record({
+      organizationId: input.organizationId,
+      action: "routine.personalized",
+      entityType: "Routine",
+      entityId: routine.id
+    });
+    return routine;
+  }
+
+  /**
+   * Vista principal de la sección Rutinas: todos los alumnos activos con su
+   * asignación de rutina activa (si tienen).
+   */
+  async studentRoutines(organizationId: string, user?: PublicUser) {
+    assertStaff(user);
+    const students = await this.prisma.student.findMany({
+      where: { organizationId, deletedAt: null, status: { in: ["ACTIVE", "SUSPENDED"] } },
+      orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
+      include: {
+        routineAssignments: {
+          where: { status: "ACTIVE" },
+          orderBy: { createdAt: "desc" },
+          take: 1,
+          include: { routine: true }
+        }
+      }
+    });
+    return students.map((student) => {
+      const assignment = student.routineAssignments.at(0) ?? null;
+      return {
+        id: student.id,
+        firstName: student.firstName,
+        lastName: student.lastName,
+        email: student.email,
+        status: student.status,
+        assignment: assignment
+          ? {
+              id: assignment.id,
+              routineId: assignment.routineId,
+              routineVersionId: assignment.routineVersionId,
+              routineName: assignment.routine.name,
+              startsAt: assignment.startsAt
+            }
+          : null
+      };
+    });
+  }
+
+  async listAssignments(
+    organizationId: string,
+    studentId?: string,
+    page?: string,
+    limit?: string,
+    user?: PublicUser
+  ) {
+    const scope = resolveStudentScope(user, studentId, organizationId);
+    organizationId = scope.organizationId ?? organizationId;
+    studentId = scope.studentId;
     const { skip, take, page: p, limit: l } = parsePage(page, limit);
     const where: Prisma.RoutineAssignmentWhereInput = { organizationId };
     if (studentId) where.studentId = studentId;
@@ -459,42 +658,82 @@ export class TrainingService {
     return { data, total, page: p, limit: l };
   }
 
-  async createWorkout(input: CreateWorkoutDto) {
+  async createWorkout(input: CreateWorkoutDto, user?: PublicUser) {
+    const scope = resolveStudentScope(user, input.studentId, input.organizationId);
     return this.prisma.workoutSession.create({
       data: {
-        organizationId: input.organizationId,
-        studentId: input.studentId,
+        organizationId: scope.organizationId ?? input.organizationId,
+        studentId: scope.studentId ?? input.studentId,
         routineAssignmentId: input.routineAssignmentId ?? null,
         routineVersionId: input.routineVersionId ?? null,
-        notes: input.notes ?? null
+        notes: input.notes ?? null,
+        bodyWeight: input.bodyWeight ?? null
       }
     });
   }
 
-  async addWorkoutSet(workoutSessionId: string, input: AddWorkoutSetDto) {
+  /** Un alumno solo puede tocar sus propias sesiones; el staff, las de su org. */
+  private async getOwnedWorkoutSession(id: string, user?: PublicUser) {
+    const session = await this.prisma.workoutSession.findUnique({ where: { id } });
+    if (!session) throw new NotFoundException("Workout session was not found.");
+    if (user?.accountType === "STUDENT" && session.studentId !== user.studentProfile?.id) {
+      throw new ForbiddenException("Students can only access their own workouts.");
+    }
+    return session;
+  }
+
+  async addWorkoutSet(workoutSessionId: string, input: AddWorkoutSetDto, user?: PublicUser) {
+    await this.getOwnedWorkoutSession(workoutSessionId, user);
+    if (input.clientMutationId) {
+      const existing = await this.prisma.workoutSet.findUnique({
+        where: { clientMutationId: input.clientMutationId }
+      });
+      if (existing) return existing;
+    }
     return this.prisma.workoutSet.create({
       data: {
         workoutSessionId,
         exerciseId: input.exerciseId,
         setNumber: input.setNumber,
+        clientMutationId: input.clientMutationId ?? null,
         reps: input.reps ?? null,
         weight: input.weight ?? null,
         timeSeconds: input.timeSeconds ?? null,
         distanceMeters: input.distanceMeters ?? null,
         rpe: input.rpe ?? null,
+        rir: input.rir ?? null,
+        isWarmup: input.isWarmup ?? false,
         notes: input.notes ?? null
       }
     });
   }
 
-  async completeWorkout(id: string) {
+  async completeWorkout(id: string, user?: PublicUser) {
+    const session = await this.getOwnedWorkoutSession(id, user);
+    const completedAt = new Date();
     return this.prisma.workoutSession.update({
       where: { id },
-      data: { status: "COMPLETED", completedAt: new Date() }
+      data: {
+        status: "COMPLETED",
+        completedAt,
+        durationSeconds: Math.max(
+          0,
+          Math.round((completedAt.getTime() - session.startedAt.getTime()) / 1000)
+        )
+      }
     });
   }
 
-  async listWorkouts(organizationId: string, studentId?: string, page?: string, limit?: string) {
+  async listWorkouts(
+    organizationId: string,
+    studentId?: string,
+    page?: string,
+    limit?: string,
+    user?: PublicUser
+  ) {
+    const scope = resolveStudentScope(user, studentId, organizationId);
+    organizationId = scope.organizationId ?? organizationId;
+    studentId = scope.studentId;
     const { skip, take, page: p, limit: l } = parsePage(page, limit);
     const where: Prisma.WorkoutSessionWhereInput = { organizationId };
     if (studentId) where.studentId = studentId;
@@ -511,22 +750,24 @@ export class TrainingService {
     return { data, total, page: p, limit: l };
   }
 
-  async addBodyMetric(input: BodyMetricDto) {
+  async addBodyMetric(input: BodyMetricDto, user?: PublicUser) {
+    const scope = resolveStudentScope(user, input.studentId, input.organizationId);
     return this.prisma.bodyMetric.create({
       data: {
-        organizationId: input.organizationId,
-        studentId: input.studentId,
+        organizationId: scope.organizationId ?? input.organizationId,
+        studentId: scope.studentId ?? input.studentId,
         bodyWeight: input.bodyWeight ?? null,
         measurements: input.measurements ?? null
       }
     });
   }
 
-  async addProgressPhoto(input: ProgressPhotoDto) {
+  async addProgressPhoto(input: ProgressPhotoDto, user?: PublicUser) {
+    const scope = resolveStudentScope(user, input.studentId, input.organizationId);
     return this.prisma.progressPhoto.create({
       data: {
-        organizationId: input.organizationId,
-        studentId: input.studentId,
+        organizationId: scope.organizationId ?? input.organizationId,
+        studentId: scope.studentId ?? input.studentId,
         photoUrl: input.photoUrl,
         notes: input.notes ?? null
       }
@@ -538,11 +779,15 @@ export class TrainingService {
     studentId: string,
     periodDays?: string,
     rangeStart?: string,
-    rangeEnd?: string
+    rangeEnd?: string,
+    user?: PublicUser
   ) {
+    const scope = resolveStudentScope(user, studentId, organizationId);
+    organizationId = scope.organizationId ?? organizationId;
+    studentId = scope.studentId ?? studentId;
     const period = resolvePeriod(periodDays, rangeStart, rangeEnd);
 
-    const [workouts, metrics, photos, sets, periodSessions] = await Promise.all([
+    const [workouts, metrics, photos, sets, periodSessions, activitySessions] = await Promise.all([
       this.prisma.workoutSession.count({
         where: { organizationId, studentId, status: "COMPLETED" }
       }),
@@ -566,9 +811,26 @@ export class TrainingService {
           startedAt: { gte: period.previous.start }
         },
         include: { sets: true }
+      }),
+      this.prisma.workoutSession.findMany({
+        where: {
+          organizationId,
+          studentId,
+          status: "COMPLETED",
+          startedAt: { gte: new Date(Date.now() - 365 * 86_400_000) }
+        },
+        select: { startedAt: true, durationSeconds: true }
       })
     ]);
     const volume = sets.reduce((sum, set) => sum + (set.weight ?? 0) * (set.reps ?? 0), 0);
+    const performanceSets = sets.map((set) => ({
+      exerciseId: set.exerciseId,
+      exerciseName: set.exercise.name,
+      muscleGroup: set.exercise.muscleGroup,
+      secondaryMuscles: set.exercise.secondaryMuscles,
+      reps: set.reps,
+      weight: set.weight
+    }));
 
     return {
       completedWorkouts: workouts,
@@ -576,6 +838,12 @@ export class TrainingService {
       photos,
       totalVolume: volume,
       setsLogged: sets.length,
+      personalRecords: buildPersonalRecords(performanceSets),
+      muscleBalance: buildMuscleBalance(performanceSets),
+      activity: activitySessions.map((session) => ({
+        date: session.startedAt.toISOString().slice(0, 10),
+        minutes: Math.round((session.durationSeconds ?? 0) / 60)
+      })),
       periodComparison: {
         current: {
           start: period.current.start,
@@ -591,11 +859,12 @@ export class TrainingService {
     };
   }
 
-  async createGoal(input: FitnessGoalDto) {
+  async createGoal(input: FitnessGoalDto, user?: PublicUser) {
+    const scope = resolveStudentScope(user, input.studentId, input.organizationId);
     return this.prisma.fitnessGoal.create({
       data: {
-        organizationId: input.organizationId,
-        studentId: input.studentId,
+        organizationId: scope.organizationId ?? input.organizationId,
+        studentId: scope.studentId ?? input.studentId,
         trainerId: input.trainerId ?? null,
         type: input.type,
         title: input.title,
@@ -604,7 +873,16 @@ export class TrainingService {
     });
   }
 
-  async listGoals(organizationId: string, studentId?: string, page?: string, limit?: string) {
+  async listGoals(
+    organizationId: string,
+    studentId?: string,
+    page?: string,
+    limit?: string,
+    user?: PublicUser
+  ) {
+    const scope = resolveStudentScope(user, studentId, organizationId);
+    organizationId = scope.organizationId ?? organizationId;
+    studentId = scope.studentId;
     const { skip, take, page: p, limit: l } = parsePage(page, limit);
     const where: Prisma.FitnessGoalWhereInput = { organizationId };
     if (studentId) where.studentId = studentId;
@@ -621,21 +899,32 @@ export class TrainingService {
     return { data, total, page: p, limit: l };
   }
 
-  async createComment(input: TrainingCommentDto) {
+  async createComment(input: TrainingCommentDto, user?: PublicUser) {
+    const scope = resolveStudentScope(user, input.studentId, input.organizationId);
+    const isStudent = user?.accountType === "STUDENT";
     return this.prisma.trainingComment.create({
       data: {
-        organizationId: input.organizationId,
-        studentId: input.studentId,
-        trainerId: input.trainerId ?? null,
+        organizationId: scope.organizationId ?? input.organizationId,
+        studentId: scope.studentId ?? input.studentId,
+        trainerId: isStudent ? null : (input.trainerId ?? null),
         workoutSessionId: input.workoutSessionId ?? null,
         routineId: input.routineId ?? null,
-        authorType: input.authorType,
+        authorType: isStudent ? "STUDENT" : input.authorType,
         message: input.message
       }
     });
   }
 
-  async listComments(organizationId: string, studentId?: string, page?: string, limit?: string) {
+  async listComments(
+    organizationId: string,
+    studentId?: string,
+    page?: string,
+    limit?: string,
+    user?: PublicUser
+  ) {
+    const scope = resolveStudentScope(user, studentId, organizationId);
+    organizationId = scope.organizationId ?? organizationId;
+    studentId = scope.studentId;
     const { skip, take, page: p, limit: l } = parsePage(page, limit);
     const where: Prisma.TrainingCommentWhereInput = { organizationId };
     if (studentId) where.studentId = studentId;
@@ -646,7 +935,57 @@ export class TrainingService {
     return { data, total, page: p, limit: l };
   }
 
-  async trainerPanel(organizationId: string, trainerId?: string) {
+  async createAssessment(input: AssessmentDto, user?: PublicUser) {
+    assertStaff(user);
+    return this.prisma.physicalAssessment.create({
+      data: {
+        organizationId: input.organizationId,
+        studentId: input.studentId,
+        trainerId: input.trainerId ?? null,
+        title: input.title ?? null,
+        weight: input.weight ?? null,
+        height: input.height ?? null,
+        bmi: input.bmi ?? null,
+        bodyFat: input.bodyFat ?? null,
+        muscleMass: input.muscleMass ?? null,
+        circumferences: input.circumferences ?? null,
+        skinfolds: input.skinfolds ?? null,
+        observations: input.observations ?? null,
+        photoUrl: input.photoUrl ?? null,
+        assessedAt: input.assessedAt ? new Date(input.assessedAt) : new Date()
+      },
+      include: { trainer: true }
+    });
+  }
+
+  async listAssessments(
+    organizationId: string,
+    studentId?: string,
+    page?: string,
+    limit?: string,
+    user?: PublicUser
+  ) {
+    const scope = resolveStudentScope(user, studentId, organizationId);
+    organizationId = scope.organizationId ?? organizationId;
+    studentId = scope.studentId;
+    const { skip, take, page: p, limit: l } = parsePage(page, limit);
+    const where: Prisma.PhysicalAssessmentWhereInput = { organizationId };
+    if (studentId) where.studentId = studentId;
+    const [data, total] = await Promise.all([
+      this.prisma.physicalAssessment.findMany({
+        where,
+        include: { trainer: true, student: true },
+        orderBy: { assessedAt: "desc" },
+        skip,
+        take
+      }),
+      this.prisma.physicalAssessment.count({ where })
+    ]);
+    return { data, total, page: p, limit: l };
+  }
+
+  async trainerPanel(organizationId: string, trainerId?: string, user?: PublicUser) {
+    assertStaff(user);
     const [students, trainedToday, inactiveStudents, goals] = await Promise.all([
       this.prisma.student.findMany({ where: { organizationId, deletedAt: null }, take: 20 }),
       this.prisma.workoutSession.count({

@@ -4,10 +4,9 @@ import { useStudentAuth } from "../features/student/StudentAuthProvider";
 
 const studentNavItems = [
   { icon: "home", label: "Inicio", to: "/student" },
-  { icon: "fitness_center", label: "Rutina", to: "/student/today" },
-  { icon: "history", label: "Historial", to: "/student/history" },
-  { icon: "trending_up", label: "Progreso", to: "/student/progress" },
-  { icon: "flag", label: "Objetivos", to: "/student/goals" }
+  { icon: "calendar_month", label: "Plan", to: "/student/plan" },
+  { icon: "bar_chart", label: "Estadisticas", to: "/student/progress" },
+  { icon: "format_list_bulleted", label: "Ejercicios", to: "/student/exercises" }
 ];
 
 export function StudentPortalLayout(): React.ReactElement {
@@ -17,31 +16,26 @@ export function StudentPortalLayout(): React.ReactElement {
 
   return (
     <div className="student-portal-shell">
-      <header className="student-portal-header">
-        <div className="brand-mark">
-          <span className="material-symbols-outlined">fitness_center</span>
-          <strong>Lifty</strong>
-        </div>
-        {auth.status === "authenticated" ? (
-          <button
-            className="icon-button"
-            title="Cerrar sesión"
-            type="button"
-            onClick={() => void auth.logout()}
-          >
-            <span className="material-symbols-outlined">logout</span>
-          </button>
-        ) : null}
-      </header>
-
       <main className="student-portal-main">
         <Outlet />
       </main>
 
       {!isLogin && auth.status === "authenticated" ? (
         <nav className="student-portal-nav" aria-label="Navegacion del alumno">
-          {studentNavItems.map((item) => (
+          {studentNavItems.slice(0, 2).map((item) => (
             <NavLink end={item.to === "/student"} key={item.to} to={item.to}>
+              <span className="material-symbols-outlined">{item.icon}</span>
+              {item.label}
+            </NavLink>
+          ))}
+          <NavLink className="student-start-tab" to="/student/today">
+            <span className="student-start-circle">
+              <span className="material-symbols-outlined">fitness_center</span>
+            </span>
+            <b>Empezar</b>
+          </NavLink>
+          {studentNavItems.slice(2).map((item) => (
+            <NavLink key={item.to} to={item.to}>
               <span className="material-symbols-outlined">{item.icon}</span>
               {item.label}
             </NavLink>
